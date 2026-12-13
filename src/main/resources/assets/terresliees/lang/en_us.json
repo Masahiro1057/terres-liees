@@ -1,0 +1,13 @@
+{
+  "itemGroup.terresliees": "Terres Li\u00e9es",
+  "block.terresliees.example_block": "Example Block",
+  "item.terresliees.example_item": "Example Item",
+
+  "terresliees.configuration.title": "Terres Li\u00e9es",
+  "terresliees.configuration.section.terresliees.common.toml": "Terres Li\u00e9es",
+  "terresliees.configuration.section.terresliees.common.toml.title": "Terres Li\u00e9es",
+  "terresliees.configuration.items": "Item List",
+  "terresliees.configuration.logDirtBlock": "Log Dirt Block",
+  "terresliees.configuration.magicNumberIntroduction": "Magic Number Text",
+  "terresliees.configuration.magicNumber": "Magic Number"
+}

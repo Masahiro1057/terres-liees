@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Language
+
+Always reply to the user in French.
+
+## Project description
+
+Read `docs/projet.md` before starting any task: it is the project's specification (working rules, technical constraints, and the development phases, including which phase is current).
+
+## Project
+
+A NeoForge mod for Minecraft 1.21.1, built from the NeoForge MDK using the ModDevGradle plugin (`net.neoforged.moddev`). Targets Java 21. It is intended as an addon for **MineColonies**: MineColonies and its required libraries (Structurize, BlockUI, MultiPiston, Domum Ornamentum) are pulled from CurseMaven (`curse.maven:<slug>-<projectId>:<fileId>`) as `implementation` dependencies in `build.gradle`. To bump one, change the CurseForge file ID; keep the set mutually compatible.
+
+The mod is **Terres Liées**: mod id `terresliees`, Java package `fr.terresliees`. It still contains the MDK sample content (example block, item, creative tab and config values).
+
+## Commands
+
+Use `./gradlew` (Git Bash) or `.\gradlew.bat` (PowerShell).
+
+- `./gradlew build`: compile and produce the jar in `build/libs/` (this is what CI runs, `.github/workflows/build.yml`)
+- `./gradlew runClient` / `./gradlew runServer`: launch the dev game (working dir `run/`)
+- `./gradlew runGameTestServer`: run all registered GameTests in the `terresliees` namespace, then exit. It crashes if no GameTests exist. There are no JUnit tests. In a running client or server, use `/test` to run individual GameTests.
+- `./gradlew runData`: run data generators; output goes to `src/generated/resources/` (included as a resource source dir)
+- `./gradlew --refresh-dependencies` / `./gradlew clean`: fix missing or stale libraries
+
+The Gradle configuration cache and build cache are on (`gradle.properties`). If a change to `build.gradle` or `gradle.properties` doesn't seem to apply, rerun with `--no-configuration-cache`.
+
+## Architecture
+
+- **Mod metadata is templated.** `src/main/templates/META-INF/neoforge.mods.toml` is expanded by the `generateModMetadata` task using properties from `gradle.properties` (`mod_id`, `mod_name`, `mod_version`, `neo_version`, version ranges, and so on). Edit `gradle.properties` and the template, never a generated `neoforge.mods.toml`. MineColonies is declared there as a required dependency; its minimum version is `minecolonies_version` in `gradle.properties` and must match the version string in MineColonies' own `neoforge.mods.toml` (e.g. `1.1.1300-1.21.1`), so update it when bumping the CurseMaven file ID. `gradle.properties` is read as ISO-8859-1, so write accented characters there as `\u00e9`; the TOML template is UTF-8 and takes them directly.
+- **The mod id appears in several places** that must stay in sync: `mod_id`/`mod_group_id` in `gradle.properties`, `MODID` in `TerresLiees.java`, the Java package, the `assets/<modid>/` folder and the translation keys.
+- **Entry points.** `TerresLiees` (`@Mod`) is the common entry point. Its constructor receives the mod `IEventBus` and `ModContainer`, registers `DeferredRegister`s (blocks, items, creative tabs) on the mod bus, and registers the `COMMON` config. `TerresLieesClient` (`@Mod(dist = Dist.CLIENT)`) holds client-only code such as the config screen and client setup. Keep client classes (`net.minecraft.client.*`) out of common code so dedicated servers don't crash.
+- **Two event buses.** Lifecycle and registration events go on the mod bus (`modEventBus.addListener`). Gameplay events go on `NeoForge.EVENT_BUS` (`register(this)` plus `@SubscribeEvent`, or `@EventBusSubscriber`).
+- **Config.** `Config.java` builds a `ModConfigSpec`. Config option translations belong in `assets/terresliees/lang/en_us.json`, which the auto-generated config screen uses.
+- Mappings are Mojang official names plus Parchment parameter names (versions in `gradle.properties`).
+- Access transformers are picked up automatically from `src/main/resources/META-INF/accesstransformer.cfg` if that file exists.
+- Use `localRuntime` instead of `runtimeOnly` for dev-only runtime mods, so they aren't published as dependencies.
+
+## References
+
+- NeoForge docs: https://docs.neoforged.net/
+- ModDevGradle: https://github.com/neoforged/ModDevGradle
