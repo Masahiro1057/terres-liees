@@ -158,6 +158,42 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Market: supply and demand (phase 2, step 10) ---
+
+    static {
+        BUILDER.comment("Supply and demand: each village's prices go up when its stock of a resource is low compared",
+                "with how much it sells, and down when the stock piles up. Applies to export and domestic prices",
+                "(the domestic price never goes below prices.minDomesticPricePercent).").push("market");
+    }
+
+    public static final ModConfigSpec.IntValue DEMAND_SMOOTHING_DAYS = BUILDER
+            .comment("The demand is the average of daily sales, smoothed over about this many days.")
+            .defineInRange("demandSmoothingDays", 5, 1, 100);
+
+    public static final ModConfigSpec.IntValue REFERENCE_STOCK_DAYS = BUILDER
+            .comment("Reference stock: this many days of demand. At the reference stock, prices are normal.")
+            .defineInRange("referenceStockDays", 7, 1, 365);
+
+    public static final ModConfigSpec.LongValue MIN_REFERENCE_STOCK = BUILDER
+            .comment("Reference stock of a resource that sells little or nothing.")
+            .defineInRange("minReferenceStock", 64L, 1L, 1_000_000L);
+
+    public static final ModConfigSpec.IntValue MAX_PRICE_PERCENT = BUILDER
+            .comment("Price multiplier, in percent, when the stock is empty.")
+            .defineInRange("maxPricePercent", 150, 100, 1000);
+
+    public static final ModConfigSpec.IntValue MIN_PRICE_PERCENT = BUILDER
+            .comment("Lowest price multiplier, in percent, when the stock piles up.")
+            .defineInRange("minPricePercent", 50, 1, 100);
+
+    public static final ModConfigSpec.IntValue GLUT_STOCK_RATIO = BUILDER
+            .comment("The lowest multiplier is reached when the stock is this many times the reference stock.")
+            .defineInRange("glutStockRatio", 3, 2, 100);
+
+    static {
+        BUILDER.pop();
+    }
+
     // --- Salaries (phase 2, step 8) ---
 
     static {

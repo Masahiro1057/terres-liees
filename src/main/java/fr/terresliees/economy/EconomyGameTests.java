@@ -373,6 +373,90 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    // --- Supply and demand (step 10) ---
+
+    @GameTest(template = EMPTY)
+    public static void priceMultiplierFollowsStock(GameTestHelper helper) {
+        // No demand: reference stock = 64. Empty -> x1.5, reference -> x1, 3x the reference -> x0.5.
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        check(helper, 64L, MarketRules.referenceStock(village, OAK_LOG), "minimum reference stock");
+        check(helper, 1500L, MarketRules.priceMultiplier(village, OAK_LOG), "empty stock");
+        village.addStock(OAK_LOG, 32);
+        check(helper, 1250L, MarketRules.priceMultiplier(village, OAK_LOG), "half the reference");
+        village.addStock(OAK_LOG, 32);
+        check(helper, 1000L, MarketRules.priceMultiplier(village, OAK_LOG), "at the reference");
+        village.addStock(OAK_LOG, 64);
+        check(helper, 750L, MarketRules.priceMultiplier(village, OAK_LOG), "twice the reference");
+        village.addStock(OAK_LOG, 64);
+        check(helper, 500L, MarketRules.priceMultiplier(village, OAK_LOG), "three times the reference");
+        village.addStock(OAK_LOG, 10000);
+        check(helper, 500L, MarketRules.priceMultiplier(village, OAK_LOG), "never below the minimum");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void demandIsSmoothedAndFades(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.recordSale(OAK_LOG, 100);
+        village.updateDemand(5);
+        check(helper, 20_000L, village.getAverageDemandMilli(OAK_LOG), "1/5 of the way to 100/day");
+        check(helper, 0L, village.getSoldToday(OAK_LOG), "today's sales reset");
+        check(helper, 140L, MarketRules.referenceStock(village, OAK_LOG), "7 days of 20/day");
+        village.updateDemand(5);
+        check(helper, 16_000L, village.getAverageDemandMilli(OAK_LOG), "no sale: demand goes down");
+        for (int day = 0; day < 200; day++) {
+            village.updateDemand(5);
+        }
+        check(helper, 0L, village.getAverageDemandMilli(OAK_LOG), "demand fades to zero");
+        check(helper, false, village.getAverageDemands().containsKey(OAK_LOG), "and is forgotten");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void tradeRecordsTheSale(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy seller = data.createTestVillage(Level.OVERWORLD, "Vendeur");
+        VillageEconomy buyer = data.createTestVillage(Level.OVERWORLD, "Acheteur");
+        seller.addStock(OAK_LOG, 50);
+        VillageTrade.trade(seller, buyer, OAK_LOG, 10, 2);
+        check(helper, 10L, seller.getSoldToday(OAK_LOG), "seller's sales");
+        check(helper, 0L, buyer.getSoldToday(OAK_LOG), "the buyer sold nothing");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void marketPricesKeepTheFloor(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        // Iron ore, base value 8. Empty stock (x1.5): domestic 9.6 -> 9, export 14.4 -> 14.
+        check(helper, 9L, PriceRules.domesticPrice(village, IRON_ORE), "shortage: domestic");
+        check(helper, 14L, PriceRules.exportPrice(village, IRON_ORE), "shortage: export");
+        // At the reference stock: the reference prices.
+        village.addStock(IRON_ORE, 64);
+        check(helper, PriceRules.domesticPrice(IRON_ORE), PriceRules.domesticPrice(village, IRON_ORE), "normal: domestic");
+        check(helper, PriceRules.exportPrice(IRON_ORE), PriceRules.exportPrice(village, IRON_ORE), "normal: export");
+        // Glut (x0.5): domestic 3.2 is below the floor (50% of 8 = 4), export 4.8 -> 4, never below domestic.
+        village.addStock(IRON_ORE, 1000);
+        check(helper, 4L, PriceRules.domesticPrice(village, IRON_ORE), "glut: domestic stays at the floor");
+        check(helper, 4L, PriceRules.exportPrice(village, IRON_ORE), "glut: export not below domestic");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void productionPayFollowsTheMarket(GameTestHelper helper) {
+        // One lumberjack, 20 logs a day (base value 40). Reference prices: 80% of 40 = 32.
+        List<WorkerOutput> workers = List.of(new WorkerOutput(1, "A", ResourceLocation.parse("minecolonies:lumberjack"),
+                Specialty.WOOD, 1.25, 1.0, 20));
+        Map<ResourceLocation, Long> forest = Map.of(OAK_LOG, 1000L);
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        check(helper, 48L, ProductionRules.productionPay(workers, forest, village).get(1), "no logs in stock: x1.5");
+        village.addStock(OAK_LOG, 64);
+        check(helper, 32L, ProductionRules.productionPay(workers, forest, village).get(1), "reference stock: x1");
+        village.addStock(OAK_LOG, 1000);
+        // x0.5 gives 16, but the floor is 50% of the base value 40 = 20.
+        check(helper, 20L, ProductionRules.productionPay(workers, forest, village).get(1), "glut: the floor");
+        helper.succeed();
+    }
+
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
@@ -388,6 +472,10 @@ public final class EconomyGameTests {
         village.recordDay(32, 1);
         village.addToWallet(7, 42);
         village.recordSalaries(30, 5, 20, 12);
+        village.recordSale(OAK_LOG, 9);
+        village.recordSale(IRON_ORE, 100);
+        village.updateDemand(5);
+        village.recordSale(OAK_LOG, 3);
         data.setLastProcessedDay(12);
 
         var registries = helper.getLevel().registryAccess();
@@ -413,6 +501,8 @@ public final class EconomyGameTests {
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");
         check(helper, 20L, copy.getLastDayHouseholdPayments(), "household payments");
         check(helper, 12L, copy.getLastDayProductionPurchases(), "production purchases");
+        check(helper, village.getAverageDemands(), copy.getAverageDemands(), "demand");
+        check(helper, 3L, copy.getSoldToday(OAK_LOG), "today's sales");
         helper.succeed();
     }
 

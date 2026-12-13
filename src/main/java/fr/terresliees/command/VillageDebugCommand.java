@@ -2,9 +2,11 @@ package fr.terresliees.command;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.minecolonies.api.colony.IColony;
@@ -21,6 +23,7 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.DailyEconomy;
 import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.MarketRules;
 import fr.terresliees.economy.PriceRules;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.SalaryRules;
@@ -55,7 +58,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village &lt;villageId&gt; &lt;action&gt; a village of the current dimension: a colony id (positive)
  *                                          or a test village id (negative)
  *
- * actions: info | workers | citizens | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
+ * actions: info | workers | citizens | prices | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *
  * /terresliees runday   runs one day of economy for every village now
@@ -157,6 +160,8 @@ public final class VillageDebugCommand {
                         .executes(ctx -> showWorkers(ctx, resolver)))
                 .then(Commands.literal("citizens")
                         .executes(ctx -> showCitizens(ctx, resolver)))
+                .then(Commands.literal("prices")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showPrices)))
                 .then(Commands.literal("analyze")
                         .executes(ctx -> analyze(ctx, resolver)))
                 .then(Commands.literal("rename")
@@ -276,6 +281,28 @@ public final class VillageDebugCommand {
         return 1;
     }
 
+    /**
+     * Supply and demand of the village (step 10): for each resource in stock, produced or in demand, the stock,
+     * the reference stock, the smoothed demand, the price multiplier and the domestic and export prices.
+     */
+    private static int showPrices(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        Set<ResourceLocation> resources = new LinkedHashSet<>(economy.getStocks().keySet());
+        economy.getProductions().forEach(production -> resources.add(production.resource()));
+        resources.addAll(economy.getAverageDemands().keySet());
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Marché de " + economy.getName() + " : " + resources.size() + " ressource(s) ===");
+        for (ResourceLocation resource : resources) {
+            lines.add(String.format(Locale.ROOT,
+                    "  - %s : stock %d / référence %d, demande %.1f/jour, prix x%.2f -> intérieur %d, export %d",
+                    resource, economy.getStock(resource), MarketRules.referenceStock(economy, resource),
+                    economy.getAverageDemandMilli(resource) / 1000.0,
+                    MarketRules.priceMultiplier(economy, resource) / 1000.0,
+                    PriceRules.domesticPrice(economy, resource), PriceRules.exportPrice(economy, resource)));
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return resources.size();
+    }
+
     /** Lists the producing workers with their tool and food factors and their daily production. */
     private static int showWorkers(CommandContext<CommandSourceStack> context, VillageResolver resolver)
             throws CommandSyntaxException {
@@ -388,7 +415,7 @@ public final class VillageDebugCommand {
 
     /**
      * Trade between two villages of the current dimension (debug), at a price given by hand or,
-     * without a price, at the export price.
+     * without a price, at the seller's export price (with its supply and demand).
      */
     private static int trade(CommandContext<CommandSourceStack> context, boolean priceGiven) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
@@ -396,7 +423,7 @@ public final class VillageDebugCommand {
         VillageEconomy buyer = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
         ResourceLocation resource = itemId(context);
         long amount = LongArgumentType.getLong(context, "amount");
-        long unitPrice = priceGiven ? LongArgumentType.getLong(context, "unitPrice") : PriceRules.exportPrice(resource);
+        long unitPrice = priceGiven ? LongArgumentType.getLong(context, "unitPrice") : PriceRules.exportPrice(seller, resource);
 
         VillageTrade.Result result = VillageTrade.trade(seller, buyer, resource, amount, unitPrice);
         if (result != VillageTrade.Result.SUCCESS) {

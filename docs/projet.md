@@ -63,7 +63,10 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
    - Prix intérieur et prix d'export : pourcentages réglables de la valeur de base (par défaut 80 % avec un plancher à 50 %, et 120 %) ; le prix d'export n'est jamais sous le prix intérieur.
    - Les producteurs sont payés à la production, à la place d'un salaire fixe : le prix intérieur est appliqué une seule fois sur la valeur totale de la production du jour (pas objet par objet, pour éviter les pertes d'arrondi), puis réparti entre les producteurs selon ce qu'ils ont produit.
    - Revenu minimum par jour pour chaque producteur, réglable (par défaut 8), versé même à un producteur qui n'a rien produit.
-10. **Offre et demande** : les prix varient selon les stocks et la demande.
+10. ✅ **Offre et demande** : les prix varient selon les stocks et la demande.
+    - Demande = ventes du village (aux autres villages, puis au joueur au comptoir), lissées sur quelques jours.
+    - Le stock est comparé à un stock de référence (quelques jours de demande, avec un minimum) : prix ×1,5 si le stock est vide, ×1 au stock de référence, jusqu'à ×0,5 quand le stock s'entasse. Tous ces chiffres sont réglables.
+    - Le prix d'export et le prix intérieur varient tous les deux, donc la paie des producteurs aussi ; le prix intérieur ne descend jamais sous son plancher et le prix d'export reste au-dessus du prix intérieur.
 11. **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.
 12. **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
 

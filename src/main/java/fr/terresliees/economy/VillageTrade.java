@@ -46,6 +46,7 @@ public final class VillageTrade {
             total = Math.multiplyExact(amount, unitPrice);
             Math.addExact(seller.getTreasury(), total);
             Math.addExact(buyer.getStock(resource), amount);
+            Math.addExact(seller.getSoldToday(resource), amount);
         } catch (ArithmeticException e) {
             return Result.TOO_LARGE;
         }
@@ -61,6 +62,7 @@ public final class VillageTrade {
         buyer.addStock(resource, amount);
         buyer.withdraw(total);
         seller.deposit(total);
+        seller.recordSale(resource, amount); // demand for the seller's goods (step 10)
         return Result.SUCCESS;
     }
 }

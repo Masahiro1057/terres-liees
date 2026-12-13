@@ -128,6 +128,16 @@ public final class ProductionRules {
      * @return citizen id -> pay, with an entry (possibly 0) for every producing worker
      */
     public static Map<Integer, Long> productionPay(List<WorkerOutput> workers, Map<ResourceLocation, Long> naturalResources) {
+        return productionPay(workers, naturalResources, null);
+    }
+
+    /**
+     * Same, with the village's supply and demand (step 10): each resource is valued at its base value times the
+     * village's price multiplier. The domestic floor is still computed on the base value. {@code village} may
+     * be null for reference prices.
+     */
+    public static Map<Integer, Long> productionPay(List<WorkerOutput> workers, Map<ResourceLocation, Long> naturalResources,
+                                                   VillageEconomy village) {
         Map<Integer, Long> pay = new LinkedHashMap<>();
         Map<Specialty, Long> unitsBySpecialty = new LinkedHashMap<>();
         for (WorkerOutput worker : workers) {
@@ -135,23 +145,27 @@ public final class ProductionRules {
             unitsBySpecialty.merge(worker.specialty(), worker.units(), Long::sum);
         }
 
-        // 1. Base value produced by each specialty, and in total.
-        Map<Specialty, Long> baseValueBySpecialty = new LinkedHashMap<>();
+        // 1. Value produced by each specialty (with the market multiplier, in thousandths), and in total.
+        Map<Specialty, Long> valueBySpecialty = new LinkedHashMap<>();
+        long totalValueMilli = 0;
         long totalBaseValue = 0;
         for (var entry : productionsBySpecialty(naturalResources, unitsBySpecialty).entrySet()) {
-            long value = 0;
+            long valueMilli = 0;
             for (Map.Entry<ResourceLocation, Long> production : entry.getValue().entrySet()) {
-                value = Math.addExact(value, Math.multiplyExact(production.getValue(), ValueRules.baseValue(production.getKey())));
+                long baseValue = Math.multiplyExact(production.getValue(), ValueRules.baseValue(production.getKey()));
+                long multiplier = village == null ? MarketRules.NORMAL : MarketRules.priceMultiplier(village, production.getKey());
+                valueMilli = Math.addExact(valueMilli, Math.multiplyExact(baseValue, multiplier));
+                totalBaseValue = Math.addExact(totalBaseValue, baseValue);
             }
-            baseValueBySpecialty.put(entry.getKey(), value);
-            totalBaseValue = Math.addExact(totalBaseValue, value);
+            valueBySpecialty.put(entry.getKey(), valueMilli);
+            totalValueMilli = Math.addExact(totalValueMilli, valueMilli);
         }
 
         // 2. The domestic price, applied once to the total.
-        long dayPay = PriceRules.domesticValue(totalBaseValue);
+        long dayPay = PriceRules.domesticValueMilli(totalValueMilli, totalBaseValue);
 
         // 3. Split between specialties, then between workers.
-        split(dayPay, baseValueBySpecialty).forEach((specialty, specialtyPay) -> {
+        split(dayPay, valueBySpecialty).forEach((specialty, specialtyPay) -> {
             Map<Integer, Long> unitsByWorker = new LinkedHashMap<>();
             for (WorkerOutput worker : workers) {
                 if (worker.specialty() == specialty) {

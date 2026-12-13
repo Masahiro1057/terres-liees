@@ -44,7 +44,8 @@ public final class DailyEconomy {
 
     /**
      * Runs the daily economy of every village for the given number of days:
-     * production into stocks (step 5), GDP and taxes into the treasury (step 7), then salaries (step 8).
+     * production into stocks (step 5), GDP and taxes into the treasury (step 7), salaries and production pay
+     * (steps 8 and 9), then demand from the day's sales (step 10).
      */
     public static void runDays(MinecraftServer server, int days) {
         int villages = 0;
@@ -73,6 +74,13 @@ public final class DailyEconomy {
                 TerresLiees.LOGGER.error("Amounts of village {} are too large to compute, day skipped", economy.getName());
             }
             villages++;
+        }
+        // Supply and demand (step 10): every village, test villages included, turns today's sales into demand.
+        int smoothingDays = Config.DEMAND_SMOOTHING_DAYS.getAsInt();
+        for (VillageEconomy economy : EconomyData.get(server).getAll()) {
+            for (int day = 0; day < days; day++) {
+                economy.updateDemand(smoothingDays);
+            }
         }
         TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {} per day",
                 days, villages, produced, totalGdp);

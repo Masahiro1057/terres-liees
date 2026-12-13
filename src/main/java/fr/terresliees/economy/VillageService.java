@@ -124,7 +124,7 @@ public final class VillageService {
      */
     public static List<SalaryRules.CitizenPay> citizenPays(IColony colony, VillageEconomy economy) {
         Map<Integer, Long> productionPay = ProductionRules.withMinimumIncome(
-                ProductionRules.productionPay(workerOutputs(colony), economy.getNaturalResources()));
+                ProductionRules.productionPay(workerOutputs(colony), economy.getNaturalResources(), economy));
         List<SalaryRules.CitizenPay> result = new ArrayList<>();
         for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
             boolean adult = !citizen.isChild();

@@ -3,6 +3,7 @@ package fr.terresliees.economy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -50,6 +51,10 @@ public class VillageEconomy {
     private long lastDayHouseholdPayments;
     /** Part of the salaries paid to producers for their goods, at the domestic price (step 9). */
     private long lastDayProductionPurchases;
+    /** Units of each resource sold to others since the last daily update (step 10). */
+    private final Map<ResourceLocation, Long> soldToday = new LinkedHashMap<>();
+    /** Smoothed daily demand of each resource, in thousandths of a unit per day (step 10). */
+    private final Map<ResourceLocation, Long> averageDemandMilli = new LinkedHashMap<>();
 
     VillageEconomy(VillageId id, String name, Runnable onChange) {
         this.id = id;
@@ -246,6 +251,55 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Market (step 10) ---
+
+    /** Smoothed demand of a resource, in thousandths of a unit per day. */
+    public long getAverageDemandMilli(ResourceLocation resource) {
+        return averageDemandMilli.getOrDefault(resource, 0L);
+    }
+
+    /** Read-only view of the smoothed demands (resource -> thousandths of a unit per day). */
+    public Map<ResourceLocation, Long> getAverageDemands() {
+        return Collections.unmodifiableMap(averageDemandMilli);
+    }
+
+    public long getSoldToday(ResourceLocation resource) {
+        return soldToday.getOrDefault(resource, 0L);
+    }
+
+    /** Records units sold to another village or a player. Called by VillageTrade after a successful trade. */
+    void recordSale(ResourceLocation resource, long amount) {
+        if (amount > 0) {
+            soldToday.merge(resource, amount, Math::addExact);
+            onChange.run();
+        }
+    }
+
+    /**
+     * Daily update of the demand: each average moves 1/smoothingDays of the way towards what was sold today,
+     * then today's sales are reset. Averages that fall to almost nothing are reset to 0, which integer division
+     * alone would never reach.
+     */
+    void updateDemand(int smoothingDays) {
+        var resources = new LinkedHashSet<>(averageDemandMilli.keySet());
+        resources.addAll(soldToday.keySet());
+        for (ResourceLocation resource : resources) {
+            long average = getAverageDemandMilli(resource);
+            long target = Math.multiplyExact(soldToday.getOrDefault(resource, 0L), 1000L);
+            long updated = average + (target - average) / smoothingDays;
+            if (target == 0 && updated < smoothingDays) {
+                updated = 0;
+            }
+            if (updated <= 0) {
+                averageDemandMilli.remove(resource);
+            } else {
+                averageDemandMilli.put(resource, updated);
+            }
+        }
+        soldToday.clear();
+        onChange.run();
+    }
+
     // --- Specialty ---
 
     public Specialty getSpecialty() {
@@ -358,6 +412,8 @@ public class VillageEconomy {
         tag.putLong("lastDaySalariesUnpaid", lastDaySalariesUnpaid);
         tag.putLong("lastDayHouseholdPayments", lastDayHouseholdPayments);
         tag.putLong("lastDayProductionPurchases", lastDayProductionPurchases);
+        tag.put("soldToday", saveResourceAmounts(soldToday));
+        tag.put("averageDemandMilli", saveResourceAmounts(averageDemandMilli));
         return tag;
     }
 
@@ -395,7 +451,27 @@ public class VillageEconomy {
         economy.lastDaySalariesUnpaid = tag.getLong("lastDaySalariesUnpaid");
         economy.lastDayHouseholdPayments = tag.getLong("lastDayHouseholdPayments");
         economy.lastDayProductionPurchases = tag.getLong("lastDayProductionPurchases");
+        loadResourceAmounts(tag.getList("soldToday", Tag.TAG_COMPOUND), economy.soldToday);
+        loadResourceAmounts(tag.getList("averageDemandMilli", Tag.TAG_COMPOUND), economy.averageDemandMilli);
         return economy;
+    }
+
+    private static ListTag saveResourceAmounts(Map<ResourceLocation, Long> amounts) {
+        ListTag list = new ListTag();
+        amounts.forEach((resource, amount) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("resource", resource.toString());
+            entry.putLong("amount", amount);
+            list.add(entry);
+        });
+        return list;
+    }
+
+    private static void loadResourceAmounts(ListTag list, Map<ResourceLocation, Long> into) {
+        for (Tag element : list) {
+            CompoundTag entry = (CompoundTag) element;
+            into.put(ResourceLocation.parse(entry.getString("resource")), entry.getLong("amount"));
+        }
     }
 
     private static void requireNotNegative(long amount) {

@@ -22,6 +22,7 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 | --- | --- |
 | `/terresliees village <village> info` | Fiche complète : nom, trésor, PIB et impôts du dernier jour, salaires du dernier jour (dont achats de production), dépenses des villageois, épargne totale, spécialité et niveau, échanges débloqués, stocks, productions, ressources naturelles (15 premières). |
 | `/terresliees village <village> workers` | Ouvriers producteurs : métier, spécialité, coefficient d'outil (ou « SANS OUTIL »), nourriture en %, production par jour. *Colonie réelle uniquement.* |
+| `/terresliees village <village> prices` | Marché du village : pour chaque ressource en stock, produite ou demandée, le stock et le stock de référence, la demande moyenne par jour, le multiplicateur de prix (de x0,50 à x1,50) et les prix intérieur et d'export du village. |
 | `/terresliees village <village> citizens` | Tous les habitants : métier (ou « sans emploi », « enfant »), paie du jour (« payé à la production » pour les producteurs, sinon « salaire »), logé ou non, épargne. *Colonie réelle uniquement.* |
 
 ## Modifier un village
@@ -44,8 +45,8 @@ Les **productions** ne se modifient pas à la main : elles sont recalculées à 
 | Commande | Description |
 | --- | --- |
 | `/terresliees runday` | Fait tourner tout de suite une journée d'économie pour tous les villages : production dans les stocks, PIB et impôts, salaires et dépenses. Détails dans les logs. |
-| `/terresliees trade <vendeur> <acheteur> <objet> <quantité> [prix unitaire]` | Échange entre deux villages (colonies ou villages de test). Sans prix, c'est le prix d'export de l'objet. Le stock et l'argent bougent ensemble, ou rien ne bouge. Exemples : `/terresliees trade 1 -1 minecraft:oak_log 10` (prix d'export), `/terresliees trade 1 -1 minecraft:oak_log 10 5` (5 par bûche). |
-| `/terresliees value <objet>` | Valeur de base d'un objet, la ligne de configuration d'où elle vient (ex. `8 (#c:ores/iron)`), son prix intérieur et son prix d'export. |
+| `/terresliees trade <vendeur> <acheteur> <objet> <quantité> [prix unitaire]` | Échange entre deux villages (colonies ou villages de test). Sans prix, c'est le prix d'export du vendeur, qui dépend de son stock et de sa demande. Chaque vente compte dans la demande du vendeur. Le stock et l'argent bougent ensemble, ou rien ne bouge. Exemples : `/terresliees trade 1 -1 minecraft:oak_log 10` (prix d'export), `/terresliees trade 1 -1 minecraft:oak_log 10 5` (5 par bûche). |
+| `/terresliees value <objet>` | Valeur de base d'un objet, la ligne de configuration d'où elle vient (ex. `8 (#c:ores/iron)`), son prix intérieur et son prix d'export de référence (sans l'effet de l'offre et de la demande ; voir `prices` pour un village). |
 
 ## Villages de test
 
