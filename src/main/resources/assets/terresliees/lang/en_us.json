@@ -17,5 +17,11 @@
   "terresliees.configuration.scanDepth": "Scan Depth",
   "terresliees.configuration.resourceBlockTags": "Resource Block Tags",
   "terresliees.configuration.biomeResources": "Biome Resources",
-  "terresliees.configuration.minAbundance": "Minimum Abundance"
+  "terresliees.configuration.minAbundance": "Minimum Abundance",
+
+  "terresliees.configuration.specialties": "Specialties",
+  "terresliees.configuration.specialtyResources": "Specialty Resources",
+  "terresliees.configuration.specialtyWeights": "Specialty Weights",
+  "terresliees.configuration.level2Citizens": "Citizens for Level 2",
+  "terresliees.configuration.level3Citizens": "Citizens for Level 3"
 }

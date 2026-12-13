@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -19,6 +20,8 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.Specialty;
+import fr.terresliees.economy.SpecialtyRules;
+import fr.terresliees.economy.TradeTier;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageService;
 import net.minecraft.commands.CommandBuildContext;
@@ -43,7 +46,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village &lt;colonyId&gt; &lt;action&gt;  a colony of the current dimension, by id
  *
  * actions: info | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
- *        | production add &lt;item&gt; &lt;amountPerDay&gt; | production clear | specialty &lt;name&gt;
+ *        | production add &lt;item&gt; &lt;amountPerDay&gt; | production clear | level &lt;1-3&gt; | specialty &lt;name&gt;
  * </pre>
  */
 @EventBusSubscriber(modid = TerresLiees.MODID)
@@ -121,6 +124,10 @@ public final class VillageDebugCommand {
                                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::addProduction)))))
                         .then(Commands.literal("clear")
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProductions))))
+                .then(Commands.literal("level")
+                        .then(Commands.argument("level",
+                                        IntegerArgumentType.integer(SpecialtyRules.MIN_LEVEL, SpecialtyRules.MAX_LEVEL))
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setLevel))))
                 .then(Commands.literal("specialty")
                         .then(Commands.argument("specialty", StringArgumentType.word())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
@@ -163,7 +170,11 @@ public final class VillageDebugCommand {
         List<String> lines = new ArrayList<>();
         lines.add("=== " + economy.getName() + " (" + economy.getId() + ") ===");
         lines.add("Trésor : " + economy.getTreasury());
-        lines.add("Spécialité : " + economy.getSpecialty().name());
+        lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
+        lines.add("Échanges débloqués : " + Arrays.stream(TradeTier.values())
+                .filter(economy::isUnlocked)
+                .map(TradeTier::name)
+                .collect(Collectors.joining(", ")));
 
         Map<ResourceLocation, Long> stocks = economy.getStocks();
         lines.add("Stocks : " + (stocks.isEmpty() ? "aucun" : ""));
@@ -253,6 +264,12 @@ public final class VillageDebugCommand {
     private static int clearProductions(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setProductions(List.of());
         return reply(context, "Productions vidées.");
+    }
+
+    private static int setLevel(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        economy.setSpecialtyLevel(IntegerArgumentType.getInteger(context, "level"));
+        return reply(context, "Niveau : " + economy.getSpecialtyLevel()
+                + " (il remontera tout seul si la colonie est assez grande)");
     }
 
     private static int setSpecialty(CommandContext<CommandSourceStack> context, VillageEconomy economy)

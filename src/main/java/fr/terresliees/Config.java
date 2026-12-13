@@ -1,9 +1,11 @@
 package fr.terresliees;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import fr.terresliees.economy.Specialty;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -76,7 +78,77 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Specialties and levels (phase 2, step 4) ---
+
+    static {
+        BUILDER.comment("How a village's specialty is chosen from its natural resources, and how it gains levels.")
+                .push("specialties");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SPECIALTY_RESOURCES = BUILDER
+            .comment("Which natural resources count for which specialty, as \"SPECIALTY=item_tag\".",
+                    "Specialties: " + specialtyNames() + ". Item tags work with items from any mod.")
+            .defineListAllowEmpty("specialtyResources",
+                    List.of("WOOD=minecraft:logs", "ORE=c:ores", "FISHING=c:foods/raw_fish",
+                            "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels"),
+                    () -> "", Config::isSpecialtyResource);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SPECIALTY_WEIGHTS = BUILDER
+            .comment("Multiplier applied to the abundance of each specialty's resources before comparing them,",
+                    "as \"SPECIALTY=weight\". Fish is counted by water area (large numbers) and ores are rare,",
+                    "so weights keep one specialty from always winning. Missing specialties have a weight of 1.")
+            .defineListAllowEmpty("specialtyWeights",
+                    List.of("WOOD=1.0", "ORE=4.0", "FISHING=0.25", "CONSTRUCTION=0.5"),
+                    () -> "", Config::isSpecialtyWeight);
+
+    public static final ModConfigSpec.IntValue LEVEL_2_CITIZENS = BUILDER
+            .comment("Citizens a colony needs for its village to reach level 2 (crafted items).")
+            .defineInRange("level2Citizens", 10, 1, 1000);
+
+    public static final ModConfigSpec.IntValue LEVEL_3_CITIZENS = BUILDER
+            .comment("Citizens a colony needs for its village to reach level 3 (enchanted books and advanced items).",
+                    "Should be higher than level2Citizens.")
+            .defineInRange("level3Citizens", 25, 1, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static String specialtyNames() {
+        return Arrays.stream(Specialty.values())
+                .filter(specialty -> specialty != Specialty.NONE)
+                .map(Specialty::name)
+                .collect(Collectors.joining(", "));
+    }
+
+    private static boolean isSpecialty(String name) {
+        return Specialty.fromName(name) != Specialty.NONE;
+    }
+
+    private static boolean isSpecialtyResource(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        return parts.length == 2 && isSpecialty(parts[0].trim()) && isResourceLocation(parts[1].trim());
+    }
+
+    private static boolean isSpecialtyWeight(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2 || !isSpecialty(parts[0].trim())) {
+            return false;
+        }
+        try {
+            return Double.parseDouble(parts[1].trim()) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
 
     private static boolean validateItemName(final Object obj) {
         return obj instanceof String itemName && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemName));

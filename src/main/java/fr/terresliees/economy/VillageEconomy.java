@@ -30,6 +30,8 @@ public class VillageEconomy {
     private final Map<ResourceLocation, Long> stocks = new LinkedHashMap<>();
     private final List<Production> productions = new ArrayList<>();
     private Specialty specialty = Specialty.NONE;
+    /** 1 to 3. Unlocks trade tiers (see {@link TradeTier}). Only goes up, see {@link #raiseLevelTo}. */
+    private int specialtyLevel = SpecialtyRules.MIN_LEVEL;
     /**
      * What the land around the village offers (not what it has in stock): resource id -> abundance,
      * an estimated number of blocks (or of blocks of area, for biome resources). Filled once by {@link ResourceAnalyzer}.
@@ -144,6 +146,38 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    public int getSpecialtyLevel() {
+        return specialtyLevel;
+    }
+
+    /**
+     * Raises the level if the new one is higher. A level never goes down on its own, so a village does not
+     * lose its trades when a few citizens die or leave. Returns true if the level changed.
+     */
+    public boolean raiseLevelTo(int level) {
+        int clamped = clampLevel(level);
+        if (clamped <= specialtyLevel) {
+            return false;
+        }
+        specialtyLevel = clamped;
+        onChange.run();
+        return true;
+    }
+
+    /** Forces the level, up or down (debug only). */
+    public void setSpecialtyLevel(int level) {
+        specialtyLevel = clampLevel(level);
+        onChange.run();
+    }
+
+    public boolean isUnlocked(TradeTier tier) {
+        return specialtyLevel >= tier.getRequiredLevel();
+    }
+
+    private static int clampLevel(int level) {
+        return Math.clamp(level, SpecialtyRules.MIN_LEVEL, SpecialtyRules.MAX_LEVEL);
+    }
+
     // --- Natural resources ---
 
     /** Read-only view of the natural resources, most abundant first. */
@@ -187,6 +221,7 @@ public class VillageEconomy {
         tag.put("productions", productionList);
 
         tag.putString("specialty", specialty.name());
+        tag.putInt("specialtyLevel", specialtyLevel);
 
         ListTag naturalList = new ListTag();
         naturalResources.forEach((resource, abundance) -> {
@@ -214,6 +249,8 @@ public class VillageEconomy {
         }
 
         economy.specialty = Specialty.fromName(tag.getString("specialty"));
+        // Missing (0) in data saved before step 4: clamped to level 1.
+        economy.specialtyLevel = clampLevel(tag.getInt("specialtyLevel"));
 
         for (Tag element : tag.getList("naturalResources", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;
