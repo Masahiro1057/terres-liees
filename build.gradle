@@ -73,6 +73,8 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // Separate folder: the tests always run with the default config, not the one used to play in run/.
+            gameDirectory = project.file('run-gametest')
         }
 
         data {

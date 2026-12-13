@@ -22,11 +22,15 @@ Use `./gradlew` (Git Bash) or `.\gradlew.bat` (PowerShell).
 
 - `./gradlew build`: compile and produce the jar in `build/libs/` (this is what CI runs, `.github/workflows/build.yml`)
 - `./gradlew runClient` / `./gradlew runServer`: launch the dev game (working dir `run/`)
-- `./gradlew runGameTestServer`: run all registered GameTests in the `terresliees` namespace, then exit. It crashes if no GameTests exist. There are no JUnit tests. In a running client or server, use `/test` to run individual GameTests.
+- `./gradlew runGameTestServer`: run all GameTests (`terresliees` namespace) on a headless server, then exit; prints `All N required tests passed` or the failing test with its message, and exits non-zero on failure. It runs in its own folder `run-gametest/` (gitignored) so it always uses the default config, and needs no EULA. There are no JUnit tests. In a running client or server, `/test` runs individual GameTests.
 - `./gradlew runData`: run data generators; output goes to `src/generated/resources/` (included as a resource source dir)
 - `./gradlew --refresh-dependencies` / `./gradlew clean`: fix missing or stale libraries
 
 The Gradle configuration cache and build cache are on (`gradle.properties`). If a change to `build.gradle` or `gradle.properties` doesn't seem to apply, rerun with `--no-configuration-cache`.
+
+## Tests
+
+Economy rules are covered by GameTests in `fr.terresliees.economy.EconomyGameTests` (same package, so package-private methods like `ProductionRules.split` and `EconomyData.load` can be tested). Tests build their own `new EconomyData()` and test villages, never the real save, and assume the default config values. They all use the empty 1x1x1 template `data/terresliees/structure/empty.nbt`. Add tests for each new economy step and run `./gradlew runGameTestServer` before asking the user to test in game; anything that needs a real MineColonies colony (land analysis, workers, colony events) still has to be checked in game.
 
 ## Architecture
 

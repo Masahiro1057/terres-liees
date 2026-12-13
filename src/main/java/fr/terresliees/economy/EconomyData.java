@@ -112,7 +112,7 @@ public class EconomyData extends SavedData {
         return tag;
     }
 
-    private static EconomyData load(CompoundTag tag, HolderLookup.Provider registries) {
+    static EconomyData load(CompoundTag tag, HolderLookup.Provider registries) {
         EconomyData data = new EconomyData();
         if (tag.contains("lastProcessedDay")) {
             data.lastProcessedDay = tag.getLong("lastProcessedDay");

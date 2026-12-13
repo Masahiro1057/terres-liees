@@ -1,0 +1,250 @@
+package fr.terresliees.economy;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import fr.terresliees.Config;
+import fr.terresliees.TerresLiees;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * Automatic tests of the economy rules. Run them all with {@code ./gradlew runGameTestServer}.
+ *
+ * They use their own EconomyData in memory and test villages (no MineColonies colony), so they never touch
+ * a real save. They expect the default config: the test server runs in its own folder (run-gametest/).
+ * Anything that needs a real colony (land analysis, workers) still has to be tested in game.
+ */
+@GameTestHolder(TerresLiees.MODID)
+@PrefixGameTestTemplate(false)
+public final class EconomyGameTests {
+    private static final String EMPTY = "empty";
+
+    private static final ResourceLocation OAK_LOG = id(Items.OAK_LOG);
+    private static final ResourceLocation BIRCH_LOG = id(Items.BIRCH_LOG);
+    private static final ResourceLocation IRON_ORE = id(Items.IRON_ORE);
+    private static final ResourceLocation COD = id(Items.COD);
+
+    private EconomyGameTests() {
+    }
+
+    // --- Trades (step 6) ---
+
+    @GameTest(template = EMPTY)
+    public static void tradeMovesGoodsAndMoney(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy seller = data.createTestVillage(Level.OVERWORLD, "Vendeur");
+        VillageEconomy buyer = data.createTestVillage(Level.OVERWORLD, "Acheteur");
+        long start = Config.STARTING_TREASURY.get();
+        seller.addStock(OAK_LOG, 50);
+
+        check(helper, VillageTrade.Result.SUCCESS, VillageTrade.trade(seller, buyer, OAK_LOG, 10, 5), "trade result");
+        check(helper, start + 50, seller.getTreasury(), "seller treasury");
+        check(helper, start - 50, buyer.getTreasury(), "buyer treasury");
+        check(helper, 40L, seller.getStock(OAK_LOG), "seller stock");
+        check(helper, 10L, buyer.getStock(OAK_LOG), "buyer stock");
+        check(helper, 2 * start, seller.getTreasury() + buyer.getTreasury(), "money is conserved");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void refusedTradeChangesNothing(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy seller = data.createTestVillage(Level.OVERWORLD, "Vendeur");
+        VillageEconomy buyer = data.createTestVillage(Level.OVERWORLD, "Acheteur");
+        long start = Config.STARTING_TREASURY.get();
+        seller.addStock(OAK_LOG, 50);
+
+        check(helper, VillageTrade.Result.NOT_ENOUGH_STOCK, VillageTrade.trade(seller, buyer, OAK_LOG, 51, 1), "too many goods");
+        check(helper, VillageTrade.Result.NOT_ENOUGH_MONEY, VillageTrade.trade(seller, buyer, OAK_LOG, 10, start), "too expensive");
+        check(helper, VillageTrade.Result.SAME_VILLAGE, VillageTrade.trade(seller, seller, OAK_LOG, 1, 1), "same village");
+        check(helper, VillageTrade.Result.INVALID_AMOUNT, VillageTrade.trade(seller, buyer, OAK_LOG, 0, 1), "zero amount");
+        check(helper, VillageTrade.Result.TOO_LARGE, VillageTrade.trade(seller, buyer, OAK_LOG, 2, Long.MAX_VALUE), "overflow");
+        check(helper, start, seller.getTreasury(), "seller treasury unchanged");
+        check(helper, start, buyer.getTreasury(), "buyer treasury unchanged");
+        check(helper, 50L, seller.getStock(OAK_LOG), "seller stock unchanged");
+        check(helper, 0L, buyer.getStock(OAK_LOG), "buyer stock unchanged");
+        helper.succeed();
+    }
+
+    // --- Production (step 5) ---
+
+    @GameTest(template = EMPTY)
+    public static void splitIsExact(GameTestHelper helper) {
+        Map<ResourceLocation, Long> equal = new LinkedHashMap<>();
+        equal.put(OAK_LOG, 1L);
+        equal.put(BIRCH_LOG, 1L);
+        equal.put(IRON_ORE, 1L);
+        check(helper, Map.of(OAK_LOG, 6L, BIRCH_LOG, 5L, IRON_ORE, 5L), ProductionRules.split(16, equal), "16 split in 3");
+
+        Map<ResourceLocation, Long> uneven = new LinkedHashMap<>();
+        uneven.put(OAK_LOG, 977L);
+        uneven.put(BIRCH_LOG, 13L);
+        uneven.put(IRON_ORE, 1L);
+        long total = ProductionRules.split(1001, uneven).values().stream().mapToLong(Long::longValue).sum();
+        check(helper, 1001L, total, "nothing is lost to rounding");
+
+        check(helper, Map.of(), ProductionRules.split(16, Map.of()), "nothing to split into");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void productionUsesOnlyResourcesOfTheSpecialty(GameTestHelper helper) {
+        Map<ResourceLocation, Long> natural = new LinkedHashMap<>();
+        natural.put(OAK_LOG, 100L);
+        natural.put(BIRCH_LOG, 50L);
+        natural.put(IRON_ORE, 30L);
+        // 16 wood units: oak 10.67 -> 10, birch 5.33 -> 5, the last unit goes to oak (largest remainder).
+        List<Production> productions = ProductionRules.computeProductions(natural, Map.of(Specialty.WOOD, 16L));
+        check(helper, List.of(new Production(OAK_LOG, 11), new Production(BIRCH_LOG, 5)), productions, "wood productions");
+
+        check(helper, List.of(), ProductionRules.computeProductions(Map.of(IRON_ORE, 30L), Map.of(Specialty.WOOD, 16L)),
+                "lumberjack without trees produces nothing");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void toolFactor(GameTestHelper helper) {
+        check(helper, 1.25, ProductionRules.toolFactor(List.of(new ItemStack(Items.IRON_AXE)), ItemTags.AXES), "iron axe");
+        check(helper, 1.5, ProductionRules.toolFactor(
+                List.of(new ItemStack(Items.WOODEN_AXE), new ItemStack(Items.DIAMOND_AXE)), ItemTags.AXES), "best tool wins");
+        check(helper, 0.75, ProductionRules.toolFactor(List.of(new ItemStack(Items.GOLDEN_AXE)), ItemTags.AXES), "gold axe");
+        check(helper, 0.0, ProductionRules.toolFactor(List.of(new ItemStack(Items.IRON_PICKAXE)), ItemTags.AXES), "wrong tool");
+        check(helper, 0.0, ProductionRules.toolFactor(List.of(), ItemTags.AXES), "no tool");
+        check(helper, 1.0, ProductionRules.toolFactor(
+                List.of(new ItemStack(Items.FISHING_ROD)), Tags.Items.TOOLS_FISHING_ROD), "fishing rod has no tier");
+        check(helper, 1.0, ProductionRules.toolFactor(List.of(), null), "job without required tool");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void foodFactorAndWorkerUnits(GameTestHelper helper) {
+        check(helper, 1.0, ProductionRules.foodFactor(20), "full");
+        check(helper, 1.0, ProductionRules.foodFactor(10), "well fed");
+        check(helper, 0.5, ProductionRules.foodFactor(5), "hungry");
+        check(helper, 0.25, ProductionRules.foodFactor(1), "floor");
+        check(helper, 0.0, ProductionRules.foodFactor(0), "starving");
+        // 16 x 1.25 x 0.8 = 16
+        check(helper, 16L, ProductionRules.workerUnits(1.25, ProductionRules.foodFactor(8)), "iron axe, saturation 8");
+        check(helper, 0L, ProductionRules.workerUnits(0.0, 1.0), "no tool, no production");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void dailyProductionFillsStocks(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Producteur");
+        village.setProductions(List.of(new Production(OAK_LOG, 11), new Production(BIRCH_LOG, 5)));
+        check(helper, 48L, village.applyProduction(3), "units produced in 3 days");
+        check(helper, 33L, village.getStock(OAK_LOG), "oak stock");
+        check(helper, 15L, village.getStock(BIRCH_LOG), "birch stock");
+        helper.succeed();
+    }
+
+    // --- Specialties and levels (step 4) ---
+
+    @GameTest(template = EMPTY)
+    public static void specialtyChoice(GameTestHelper helper) {
+        // Default weights: WOOD x1, ORE x4, FISHING x0.25.
+        check(helper, Specialty.WOOD, SpecialtyRules.chooseSpecialty(Map.of(OAK_LOG, 1000L, IRON_ORE, 100L)), "forest");
+        check(helper, Specialty.ORE, SpecialtyRules.chooseSpecialty(Map.of(OAK_LOG, 100L, IRON_ORE, 100L)), "ore x4");
+        check(helper, Specialty.FISHING, SpecialtyRules.chooseSpecialty(Map.of(COD, 10000L, OAK_LOG, 2000L)), "coast");
+        check(helper, Specialty.NONE, SpecialtyRules.chooseSpecialty(Map.of()), "nothing around");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void levelsOnlyGoUp(GameTestHelper helper) {
+        check(helper, 1, SpecialtyRules.levelFor(5), "5 citizens");
+        check(helper, 2, SpecialtyRules.levelFor(10), "10 citizens");
+        check(helper, 3, SpecialtyRules.levelFor(25), "25 citizens");
+
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.raiseLevelTo(3);
+        village.raiseLevelTo(1);
+        check(helper, 3, village.getSpecialtyLevel(), "level never goes down");
+        check(helper, true, village.isUnlocked(TradeTier.ADVANCED_ITEMS), "level 3 unlocks advanced items");
+        helper.succeed();
+    }
+
+    // --- Values, GDP and taxes (step 7) ---
+
+    @GameTest(template = EMPTY)
+    public static void baseValues(GameTestHelper helper) {
+        check(helper, 8L, ValueRules.baseValue(id(Items.DEEPSLATE_IRON_ORE)), "deepslate iron ore (#c:ores/iron)");
+        check(helper, 50L, ValueRules.baseValue(id(Items.DIAMOND_ORE)), "diamond ore before #c:ores");
+        check(helper, 2L, ValueRules.baseValue(OAK_LOG), "log");
+        check(helper, 1L, ValueRules.baseValue(id(Items.STICK)), "default value");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void gdpAndTaxes(GameTestHelper helper) {
+        long gdp = ValueRules.dailyGdp(List.of(new Production(OAK_LOG, 16), new Production(IRON_ORE, 4)));
+        check(helper, 64L, gdp, "16 x 2 + 4 x 8");
+        check(helper, 3L, ValueRules.dailyTaxes(gdp), "5% of 64 = 3.2, rounded down");
+        check(helper, 0L, ValueRules.dailyTaxes(19), "5% of 19 = 0.95, rounded down");
+        helper.succeed();
+    }
+
+    // --- Saving (step 2) ---
+
+    @GameTest(template = EMPTY)
+    public static void saveAndLoadKeepEverything(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Valbrume");
+        village.deposit(234);
+        village.addStock(OAK_LOG, 40);
+        village.setProductions(List.of(new Production(OAK_LOG, 11)));
+        village.setSpecialty(Specialty.WOOD);
+        village.raiseLevelTo(2);
+        village.setNaturalResources(Map.of(OAK_LOG, 500L));
+        village.recordDay(32, 1);
+        data.setLastProcessedDay(12);
+
+        var registries = helper.getLevel().registryAccess();
+        EconomyData loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
+        VillageEconomy copy = loaded.get(village.getId()).orElse(null);
+        if (copy == null) {
+            helper.fail("village missing after reload");
+            return;
+        }
+        check(helper, "Valbrume", copy.getName(), "name");
+        check(helper, village.getTreasury(), copy.getTreasury(), "treasury");
+        check(helper, village.getStocks(), copy.getStocks(), "stocks");
+        check(helper, village.getProductions(), copy.getProductions(), "productions");
+        check(helper, Specialty.WOOD, copy.getSpecialty(), "specialty");
+        check(helper, 2, copy.getSpecialtyLevel(), "level");
+        check(helper, village.getNaturalResources(), copy.getNaturalResources(), "natural resources");
+        check(helper, true, copy.areResourcesAnalyzed(), "analysed flag");
+        check(helper, 32L, copy.getLastDayGdp(), "GDP");
+        check(helper, 1L, copy.getLastDayTaxes(), "taxes");
+        check(helper, 12L, loaded.getLastProcessedDay(), "last processed day");
+        helper.succeed();
+    }
+
+    // --- Helpers ---
+
+    private static ResourceLocation id(net.minecraft.world.item.Item item) {
+        return BuiltInRegistries.ITEM.getKey(item);
+    }
+
+    /** Fails the test with a readable message if the two values differ. */
+    private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
+        if (!Objects.equals(expected, actual)) {
+            helper.fail(what + ": expected " + expected + ", got " + actual);
+        }
+    }
+}

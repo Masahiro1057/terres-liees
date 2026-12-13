@@ -13,6 +13,7 @@ out/
 !**/src/**/out/
 
 .run/
+run-gametest/
 
 ### Eclipse ###
 .apt_generated
