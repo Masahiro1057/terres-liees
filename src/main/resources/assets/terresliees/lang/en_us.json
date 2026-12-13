@@ -25,6 +25,9 @@
   "terresliees.configuration.level2Citizens": "Citizens for Level 2",
   "terresliees.configuration.level3Citizens": "Citizens for Level 3",
 
+  "terresliees.configuration.money": "Money",
+  "terresliees.configuration.startingTreasury": "Starting Treasury",
+
   "terresliees.configuration.production": "Production",
   "terresliees.configuration.jobSpecialties": "Producing Jobs",
   "terresliees.configuration.unitsPerWorkerPerDay": "Units per Worker per Day",

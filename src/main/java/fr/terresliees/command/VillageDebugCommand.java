@@ -20,12 +20,15 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 
 import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.DailyEconomy;
+import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.Specialty;
 import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.TradeTier;
 import fr.terresliees.economy.VillageEconomy;
+import fr.terresliees.economy.VillageId;
 import fr.terresliees.economy.VillageService;
+import fr.terresliees.economy.VillageTrade;
 import fr.terresliees.economy.WorkerOutput;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -46,12 +49,16 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * <pre>
  * /terresliees village here &lt;action&gt;      the colony the player is standing in
- * /terresliees village &lt;colonyId&gt; &lt;action&gt;  a colony of the current dimension, by id
+ * /terresliees village &lt;villageId&gt; &lt;action&gt; a village of the current dimension: a colony id (positive)
+ *                                          or a test village id (negative)
  *
  * actions: info | workers | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *
  * /terresliees runday   runs one day of economy for every village now
+ * /terresliees trade &lt;sellerId&gt; &lt;buyerId&gt; &lt;item&gt; &lt;amount&gt; &lt;unitPrice&gt;   trade between two villages
+ * /terresliees testvillage create [name] | list | remove &lt;id&gt;   fictitious villages with no colony,
+ *                                          to test trades (negative ids, no production)
  * </pre>
  * Productions are not editable: they are computed from the colony's workers (step 5).
  */
@@ -62,12 +69,19 @@ public final class VillageDebugCommand {
             Component.literal("Vous n'êtes dans aucune colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_COLONY = new DynamicCommandExceptionType(
             id -> Component.literal("Aucune colonie n°" + id + " dans cette dimension."));
+    private static final DynamicCommandExceptionType UNKNOWN_TEST_VILLAGE = new DynamicCommandExceptionType(
+            id -> Component.literal("Aucun village de test n°" + id + " dans cette dimension "
+                    + "(les colonies ont un numéro positif, les villages de test un numéro négatif)."));
+    private static final SimpleCommandExceptionType TEST_VILLAGE_HAS_NO_COLONY = new SimpleCommandExceptionType(
+            Component.literal("Impossible : un village de test n'a pas de colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
     private static final int MAX_RESOURCES_SHOWN = 15;
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
             Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
+    private static final DynamicCommandExceptionType TRADE_FAILED = new DynamicCommandExceptionType(
+            reason -> Component.literal("Échange refusé : " + reason));
     private static final SimpleCommandExceptionType EMPTY_NAME = new SimpleCommandExceptionType(
             Component.literal("Le nom ne peut pas être vide."));
     private static final SimpleCommandExceptionType NOT_ENOUGH_MONEY = new SimpleCommandExceptionType(
@@ -75,10 +89,14 @@ public final class VillageDebugCommand {
     private static final SimpleCommandExceptionType NOT_ENOUGH_STOCK = new SimpleCommandExceptionType(
             Component.literal("Le stock ne contient pas assez de cette ressource."));
 
-    /** Finds which village a command is about (the "here" or "<colonyId>" part). */
+    /** A village and its MineColonies colony ({@code colony} is null for a test village). */
+    private record Target(VillageEconomy economy, IColony colony) {
+    }
+
+    /** Finds which village a command is about (the "here" or "<villageId>" part). */
     @FunctionalInterface
     private interface VillageResolver {
-        IColony resolve(CommandContext<CommandSourceStack> context) throws CommandSyntaxException;
+        Target resolve(CommandContext<CommandSourceStack> context) throws CommandSyntaxException;
     }
 
     /** Runs an action on a village and returns a value for Minecraft (1 = success). */
@@ -97,10 +115,27 @@ public final class VillageDebugCommand {
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("runday")
                         .executes(VillageDebugCommand::runDay))
+                .then(Commands.literal("trade")
+                        .then(Commands.argument("seller", IntegerArgumentType.integer())
+                                .then(Commands.argument("buyer", IntegerArgumentType.integer())
+                                        .then(Commands.argument("item", ItemArgument.item(buildContext))
+                                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                        .then(Commands.argument("unitPrice", LongArgumentType.longArg(0))
+                                                                .executes(VillageDebugCommand::trade)))))))
                 .then(Commands.literal("village")
                         .then(addActions(Commands.literal("here"), VillageDebugCommand::villageHere, buildContext))
-                        .then(addActions(Commands.argument("colonyId", IntegerArgumentType.integer(1)),
-                                VillageDebugCommand::villageById, buildContext))));
+                        .then(addActions(Commands.argument("villageId", IntegerArgumentType.integer()),
+                                VillageDebugCommand::villageById, buildContext)))
+                .then(Commands.literal("testvillage")
+                        .then(Commands.literal("create")
+                                .executes(ctx -> createTestVillage(ctx, null))
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(ctx -> createTestVillage(ctx, StringArgumentType.getString(ctx, "name")))))
+                        .then(Commands.literal("list")
+                                .executes(VillageDebugCommand::listTestVillages))
+                        .then(Commands.literal("remove")
+                                .then(Commands.argument("villageId", IntegerArgumentType.integer(Integer.MIN_VALUE, -1))
+                                        .executes(VillageDebugCommand::removeTestVillage)))));
     }
 
     /** Adds every action below a "here" or "<colonyId>" node. */
@@ -141,26 +176,46 @@ public final class VillageDebugCommand {
 
     private static int run(CommandContext<CommandSourceStack> context, VillageResolver resolver, VillageAction action)
             throws CommandSyntaxException {
-        IColony colony = resolver.resolve(context);
-        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
-        return action.run(context, economy);
+        return action.run(context, resolver.resolve(context).economy());
     }
 
     // --- Finding the village ---
 
-    private static IColony villageHere(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static Target villageHere(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         IColony colony = IColonyManager.getInstance()
                 .getColonyByPosFromWorld(level, BlockPos.containing(context.getSource().getPosition()));
         if (colony == null) {
             throw NOT_IN_COLONY.create();
         }
-        return colony;
+        return new Target(VillageService.getOrCreate(level, colony), colony);
     }
 
-    private static IColony villageById(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        int colonyId = IntegerArgumentType.getInteger(context, "colonyId");
-        ServerLevel level = context.getSource().getLevel();
+    private static Target villageById(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        return villageByNumber(context.getSource().getLevel(), IntegerArgumentType.getInteger(context, "villageId"));
+    }
+
+    /** A positive number is a MineColonies colony, a negative one a test village (current dimension). */
+    private static Target villageByNumber(ServerLevel level, int number) throws CommandSyntaxException {
+        if (number > 0) {
+            IColony colony = colonyById(level, number);
+            return new Target(VillageService.getOrCreate(level, colony), colony);
+        }
+        VillageId id = new VillageId(level.dimension(), number);
+        VillageEconomy economy = EconomyData.get(level.getServer()).get(id)
+                .orElseThrow(() -> UNKNOWN_TEST_VILLAGE.create(number));
+        return new Target(economy, null);
+    }
+
+    /** The colony of a target, or an error for a test village (which has none). */
+    private static IColony requireColony(Target target) throws CommandSyntaxException {
+        if (target.colony() == null) {
+            throw TEST_VILLAGE_HAS_NO_COLONY.create();
+        }
+        return target.colony();
+    }
+
+    private static IColony colonyById(ServerLevel level, int colonyId) throws CommandSyntaxException {
         IColony colony = IColonyManager.getInstance().getColonyByWorld(colonyId, level);
         if (colony == null) {
             throw UNKNOWN_COLONY.create(colonyId);
@@ -207,8 +262,9 @@ public final class VillageDebugCommand {
     /** Lists the producing workers with their tool and food factors and their daily production. */
     private static int showWorkers(CommandContext<CommandSourceStack> context, VillageResolver resolver)
             throws CommandSyntaxException {
-        IColony colony = resolver.resolve(context);
-        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
         List<WorkerOutput> workers = VillageService.workerOutputs(colony);
         List<String> lines = new ArrayList<>();
         lines.add("=== Ouvriers producteurs de " + economy.getName() + " : " + workers.size() + " ===");
@@ -226,8 +282,9 @@ public final class VillageDebugCommand {
     /** Runs the resource analysis again (for example after changing the config). */
     private static int analyze(CommandContext<CommandSourceStack> context, VillageResolver resolver)
             throws CommandSyntaxException {
-        IColony colony = resolver.resolve(context);
-        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
         if (!VillageService.analyzeResources(context.getSource().getLevel(), colony, economy)) {
             throw CHUNKS_NOT_LOADED.create();
         }
@@ -290,6 +347,63 @@ public final class VillageDebugCommand {
         }
         economy.setSpecialty(specialty);
         return reply(context, "Spécialité : " + specialty.name());
+    }
+
+    /** Trade between two colonies of the current dimension, at a price given by hand (debug). */
+    private static int trade(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        VillageEconomy seller = villageByNumber(level, IntegerArgumentType.getInteger(context, "seller")).economy();
+        VillageEconomy buyer = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
+        ResourceLocation resource = itemId(context);
+        long amount = LongArgumentType.getLong(context, "amount");
+        long unitPrice = LongArgumentType.getLong(context, "unitPrice");
+
+        VillageTrade.Result result = VillageTrade.trade(seller, buyer, resource, amount, unitPrice);
+        if (result != VillageTrade.Result.SUCCESS) {
+            throw TRADE_FAILED.create(switch (result) {
+                case SAME_VILLAGE -> "le vendeur et l'acheteur sont le même village";
+                case INVALID_AMOUNT -> "quantité ou prix invalide";
+                case NOT_ENOUGH_STOCK -> seller.getName() + " n'a que " + seller.getStock(resource) + " " + resource;
+                case NOT_ENOUGH_MONEY -> buyer.getName() + " n'a que " + buyer.getTreasury() + " dans son trésor";
+                case TOO_LARGE -> "montants trop grands";
+                case SUCCESS -> "";
+            });
+        }
+        return reply(context, String.format(Locale.ROOT,
+                "%s vend %d %s à %s pour %d.%n  %s : trésor %d, stock %d%n  %s : trésor %d, stock %d",
+                seller.getName(), amount, resource, buyer.getName(), amount * unitPrice,
+                seller.getName(), seller.getTreasury(), seller.getStock(resource),
+                buyer.getName(), buyer.getTreasury(), buyer.getStock(resource)));
+    }
+
+    // --- Test villages ---
+
+    private static int createTestVillage(CommandContext<CommandSourceStack> context, String name) {
+        ServerLevel level = context.getSource().getLevel();
+        VillageEconomy economy = EconomyData.get(level.getServer()).createTestVillage(level.dimension(), name);
+        int number = economy.getId().colonyId();
+        return reply(context, "Village de test " + economy.getName() + " créé avec le numéro " + number
+                + " (trésor " + economy.getTreasury() + "). Exemple : /terresliees village " + number + " info");
+    }
+
+    private static int listTestVillages(CommandContext<CommandSourceStack> context) {
+        ServerLevel level = context.getSource().getLevel();
+        List<String> lines = new ArrayList<>();
+        EconomyData.get(level.getServer()).getAll().stream()
+                .filter(economy -> economy.getId().isTest() && economy.getId().dimension().equals(level.dimension()))
+                .forEach(economy -> lines.add("  " + economy.getId().colonyId() + " : " + economy.getName()
+                        + " (trésor " + economy.getTreasury() + ")"));
+        String header = "=== Villages de test de cette dimension : " + lines.size() + " ===";
+        context.getSource().sendSuccess(() -> Component.literal(header
+                + (lines.isEmpty() ? "" : "\n" + String.join("\n", lines))), false);
+        return lines.size();
+    }
+
+    private static int removeTestVillage(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        VillageEconomy economy = villageByNumber(level, IntegerArgumentType.getInteger(context, "villageId")).economy();
+        EconomyData.get(level.getServer()).remove(economy.getId());
+        return reply(context, "Village de test " + economy.getName() + " supprimé.");
     }
 
     private static int runDay(CommandContext<CommandSourceStack> context) {

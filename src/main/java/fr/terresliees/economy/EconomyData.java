@@ -8,13 +8,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /**
@@ -49,8 +52,27 @@ public class EconomyData extends SavedData {
         VillageEconomy economy = villages.get(id);
         if (economy == null) {
             economy = new VillageEconomy(id, VillageNames.pick(random, usedNames()), this::setDirty);
+            economy.deposit(Config.STARTING_TREASURY.get());
             villages.put(id, economy);
             setDirty();
+        }
+        return economy;
+    }
+
+    /**
+     * Creates a fictitious test village, with no MineColonies colony, to test trades (debug only).
+     * It gets the next free negative id of the dimension (-1, -2...), the starting treasury and no resources.
+     */
+    public VillageEconomy createTestVillage(ResourceKey<Level> dimension, String name) {
+        int lowestId = villages.keySet().stream()
+                .filter(id -> id.dimension().equals(dimension) && id.isTest())
+                .mapToInt(VillageId::colonyId)
+                .min()
+                .orElse(0);
+        VillageEconomy economy = getOrCreate(new VillageId(dimension, lowestId - 1));
+        economy.setNaturalResources(Map.of()); // nothing to analyse: no land of its own
+        if (name != null && !name.isBlank()) {
+            economy.setName(name);
         }
         return economy;
     }

@@ -114,6 +114,21 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Money (phase 2, step 6) ---
+
+    static {
+        BUILDER.comment("Virtual money of villages. Between villages, money is only a number in each treasury.")
+                .push("money");
+    }
+
+    public static final ModConfigSpec.LongValue STARTING_TREASURY = BUILDER
+            .comment("Money in the treasury of a newly created village.")
+            .defineInRange("startingTreasury", 1000L, 0L, Long.MAX_VALUE / 2);
+
+    static {
+        BUILDER.pop();
+    }
+
     // --- Production (phase 2, step 5) ---
 
     static {
