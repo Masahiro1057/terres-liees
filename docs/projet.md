@@ -58,7 +58,7 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
    - Les quantités doivent rester proches de ce qu'un vrai ouvrier récolte.
 6. ✅ **Monnaie virtuelle et trésor** : entre villages, la monnaie est un nombre. Le trésor monte à la vente, baisse à l'achat. Les vraies émeraudes n'apparaissent que dans les échanges avec le joueur.
 7. ✅ **PIB et impôts** : PIB = valeur de la production par jour de jeu. Les impôts (petit pourcentage du PIB) donnent un revenu de base. Calcul une fois par jour de jeu.
-8. **Salaires** : chaque villageois touche un salaire du trésor selon son métier et son expérience, paie logement et nourriture, dépense le reste. Calcul une fois par jour de jeu, sans pièces dans l'inventaire.
+8. ✅ **Salaires** : chaque villageois touche un salaire du trésor selon son métier et son expérience, paie logement et nourriture, dépense le reste. Calcul une fois par jour de jeu, sans pièces dans l'inventaire.
 9. **Prix intérieur et prix d'export** : un producteur vend moins cher au trésor de son village ; le village revend plus cher à l'étranger. La différence fait la marge du trésor. Prix intérieur jamais trop bas.
 10. **Offre et demande** : les prix varient selon les stocks et la demande.
 11. **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.

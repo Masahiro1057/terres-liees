@@ -22,6 +22,7 @@ import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.DailyEconomy;
 import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.Production;
+import fr.terresliees.economy.SalaryRules;
 import fr.terresliees.economy.Specialty;
 import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.TradeTier;
@@ -53,7 +54,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village &lt;villageId&gt; &lt;action&gt; a village of the current dimension: a colony id (positive)
  *                                          or a test village id (negative)
  *
- * actions: info | workers | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
+ * actions: info | workers | citizens | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *
  * /terresliees runday   runs one day of economy for every village now
@@ -151,6 +152,8 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showInfo)))
                 .then(Commands.literal("workers")
                         .executes(ctx -> showWorkers(ctx, resolver)))
+                .then(Commands.literal("citizens")
+                        .executes(ctx -> showCitizens(ctx, resolver)))
                 .then(Commands.literal("analyze")
                         .executes(ctx -> analyze(ctx, resolver)))
                 .then(Commands.literal("rename")
@@ -236,6 +239,9 @@ public final class VillageDebugCommand {
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
+        lines.add("Salaires du dernier jour : " + economy.getLastDaySalariesPaid() + " payés, "
+                + economy.getLastDaySalariesUnpaid() + " impayés ; dépenses des villageois : "
+                + economy.getLastDayHouseholdPayments() + " ; épargne totale : " + economy.getTotalSavings());
         lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
         lines.add("Échanges débloqués : " + Arrays.stream(TradeTier.values())
                 .filter(economy::isUnlocked)
@@ -284,6 +290,25 @@ public final class VillageDebugCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return workers.size();
+    }
+
+    /** Lists the citizens with their job, daily salary, home and savings (step 8). */
+    private static int showCitizens(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony);
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Habitants de " + economy.getName() + " : " + citizens.size() + " ===");
+        for (SalaryRules.CitizenPay citizen : citizens) {
+            String job = citizen.job() == null ? "sans emploi" : citizen.job().getPath();
+            lines.add("  - " + citizen.name() + " (" + (citizen.adult() ? job : "enfant") + ") : salaire "
+                    + citizen.salary() + ", " + (citizen.hasHome() ? "logé" : "sans logement")
+                    + ", épargne " + economy.getWallet(citizen.citizenId()));
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return citizens.size();
     }
 
     /** Runs the resource analysis again (for example after changing the config). */

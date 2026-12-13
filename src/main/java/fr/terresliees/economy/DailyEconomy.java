@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import java.util.List;
+
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 
@@ -42,7 +44,7 @@ public final class DailyEconomy {
 
     /**
      * Runs the daily economy of every village for the given number of days:
-     * production into stocks (step 5), then GDP and taxes into the treasury (step 7).
+     * production into stocks (step 5), GDP and taxes into the treasury (step 7), then salaries (step 8).
      */
     public static void runDays(MinecraftServer server, int days) {
         int villages = 0;
@@ -62,8 +64,13 @@ public final class DailyEconomy {
                 economy.deposit(Math.multiplyExact(taxes, (long) days));
                 economy.recordDay(gdp, taxes);
                 totalGdp += gdp;
+
+                List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony);
+                for (int day = 0; day < days; day++) {
+                    SalaryRules.payDay(economy, citizens);
+                }
             } catch (ArithmeticException e) {
-                TerresLiees.LOGGER.error("GDP of village {} is too large to compute, day skipped", economy.getName());
+                TerresLiees.LOGGER.error("Amounts of village {} are too large to compute, day skipped", economy.getName());
             }
             villages++;
         }

@@ -133,6 +133,46 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Salaries (phase 2, step 8) ---
+
+    static {
+        BUILDER.comment("Daily salaries: the treasury pays each working citizen into a virtual wallet. The citizen",
+                "pays rent and food back to the treasury, spends part of the rest in the village (also back to the",
+                "treasury) and saves the remainder. Money is never lost.").push("salaries");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> JOB_SALARIES = BUILDER
+            .comment("Base daily salary by job, as \"job_id=amount\". Citizens without a job and children earn nothing.")
+            .defineListAllowEmpty("jobSalaries",
+                    List.of("minecolonies:lumberjack=10", "minecolonies:fisherman=10", "minecolonies:quarrier=12",
+                            "minecolonies:miner=14", "minecolonies:builder=14"),
+                    () -> "", Config::isJobAmount);
+
+    public static final ModConfigSpec.LongValue DEFAULT_SALARY = BUILDER
+            .comment("Base daily salary of a job that is not listed in jobSalaries.")
+            .defineInRange("defaultSalary", 10L, 0L, 1_000_000L);
+
+    public static final ModConfigSpec.IntValue EXPERIENCE_BONUS_PERCENT = BUILDER
+            .comment("Salary bonus, in percent, per level of the citizen's best MineColonies skill (rounded down).")
+            .defineInRange("experienceBonusPercent", 1, 0, 100);
+
+    public static final ModConfigSpec.LongValue RENT_PER_DAY = BUILDER
+            .comment("Daily rent paid to the treasury by a citizen who has a home.")
+            .defineInRange("rentPerDay", 3L, 0L, 1_000_000L);
+
+    public static final ModConfigSpec.LongValue FOOD_PER_DAY = BUILDER
+            .comment("Daily food cost paid to the treasury by every adult citizen.")
+            .defineInRange("foodPerDay", 4L, 0L, 1_000_000L);
+
+    public static final ModConfigSpec.IntValue SPENDING_PERCENT = BUILDER
+            .comment("Percentage of the money left in a citizen's wallet (after rent and food) spent in the village",
+                    "each day. The rest is saved.")
+            .defineInRange("spendingPercent", 50, 0, 100);
+
+    static {
+        BUILDER.pop();
+    }
+
     // --- Values (phase 2, step 7) ---
 
     static {
@@ -217,6 +257,21 @@ public class Config {
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static boolean isJobAmount(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2 || !isResourceLocation(parts[0].trim())) {
+            return false;
+        }
+        try {
+            return Long.parseLong(parts[1].trim()) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
 
     private static boolean isBaseValue(final Object obj) {
         if (!(obj instanceof String text)) {

@@ -1,0 +1,129 @@
+package fr.terresliees.economy;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import fr.terresliees.Config;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Rules of phase 2, step 8: daily salaries, paid without any coins in inventories.
+ *
+ * The money goes round in a closed circuit: treasury -> salaries -> citizens' wallets -> rent, food and
+ * spending -> treasury. What the citizens do not spend is saved in their wallet. During a pay day,
+ * treasury + all wallets never changes: money is neither created nor destroyed.
+ */
+public final class SalaryRules {
+
+    /**
+     * What the pay day needs to know about one citizen (filled from MineColonies by VillageService,
+     * or by hand in the tests).
+     *
+     * @param salary  daily salary (0 for citizens without a job and children)
+     * @param hasHome whether the citizen has a home, and so pays rent
+     * @param adult   children earn nothing and pay nothing
+     */
+    public record CitizenPay(int citizenId, String name, ResourceLocation job, long salary, boolean hasHome,
+                             boolean adult) {
+    }
+
+    /** What happened on one pay day. */
+    public record Day(long salariesDue, long salariesPaid, long rent, long food, long spending, long inherited) {
+        public long householdPayments() {
+            return rent + food + spending;
+        }
+    }
+
+    private SalaryRules() {
+    }
+
+    /** Base daily salary of a job (config: salaries.jobSalaries), or 0 for a citizen without a job. */
+    public static long baseSalary(ResourceLocation job) {
+        if (job == null) {
+            return 0;
+        }
+        for (String entry : Config.JOB_SALARIES.get()) {
+            String[] parts = entry.split("=");
+            if (parts[0].trim().equals(job.toString())) {
+                return Long.parseLong(parts[1].trim());
+            }
+        }
+        return Config.DEFAULT_SALARY.get();
+    }
+
+    /** Salary with the experience bonus: base x (100 + bonus% x best skill level) / 100, rounded down. */
+    public static long salary(long baseSalary, int bestSkillLevel) {
+        long percent = 100L + (long) Config.EXPERIENCE_BONUS_PERCENT.getAsInt() * Math.max(0, bestSkillLevel);
+        return Math.multiplyExact(baseSalary, percent) / 100;
+    }
+
+    /**
+     * Runs one pay day for a village.
+     *
+     * @throws ArithmeticException if the amounts are too large to be represented
+     */
+    public static Day payDay(VillageEconomy village, List<CitizenPay> citizens) {
+        // 1. The savings of citizens who are gone (dead, left) go back to the treasury.
+        Set<Integer> present = new HashSet<>();
+        citizens.forEach(citizen -> present.add(citizen.citizenId()));
+        long inherited = 0;
+        for (Integer citizenId : new ArrayList<>(village.getWallets().keySet())) {
+            if (!present.contains(citizenId)) {
+                inherited += village.takeFromWallet(citizenId, Long.MAX_VALUE);
+            }
+        }
+        village.deposit(inherited);
+
+        // 2. Salaries. If the treasury cannot pay everything, everyone gets the same share of their salary.
+        long due = 0;
+        for (CitizenPay citizen : citizens) {
+            due = Math.addExact(due, citizen.salary());
+        }
+        long available = Math.min(due, village.getTreasury());
+        long[] pay = new long[citizens.size()];
+        long paid = 0;
+        for (int i = 0; i < citizens.size(); i++) {
+            long salary = citizens.get(i).salary();
+            pay[i] = available == due ? salary : Math.multiplyExact(salary, available) / due;
+            paid += pay[i];
+        }
+        village.withdraw(paid); // paid <= available <= treasury, so this always succeeds
+        for (int i = 0; i < citizens.size(); i++) {
+            village.addToWallet(citizens.get(i).citizenId(), pay[i]);
+        }
+
+        // 3. Each adult pays rent (if housed) and food, then spends part of what is left. All back to the treasury.
+        long rent = 0;
+        long food = 0;
+        long spending = 0;
+        long spendingPercent = Config.SPENDING_PERCENT.getAsInt();
+        for (CitizenPay citizen : citizens) {
+            if (!citizen.adult()) {
+                continue;
+            }
+            int id = citizen.citizenId();
+            if (citizen.hasHome()) {
+                rent += village.takeFromWallet(id, Config.RENT_PER_DAY.get());
+            }
+            food += village.takeFromWallet(id, Config.FOOD_PER_DAY.get());
+            spending += village.takeFromWallet(id, Math.multiplyExact(village.getWallet(id), spendingPercent) / 100);
+        }
+        village.deposit(rent + food + spending);
+
+        Day day = new Day(due, paid, rent, food, spending, inherited);
+        village.recordSalaries(paid, due - paid, day.householdPayments());
+        return day;
+    }
+
+    /** Total money of a village: treasury plus all the citizens' savings. Constant during a pay day. */
+    public static long totalMoney(VillageEconomy village) {
+        long total = village.getTreasury();
+        for (Map.Entry<Integer, Long> wallet : village.getWallets().entrySet()) {
+            total = Math.addExact(total, wallet.getValue());
+        }
+        return total;
+    }
+}

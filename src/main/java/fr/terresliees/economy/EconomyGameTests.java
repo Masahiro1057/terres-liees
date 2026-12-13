@@ -199,6 +199,76 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    // --- Salaries (step 8) ---
+
+    @GameTest(template = EMPTY)
+    public static void salaryWithExperience(GameTestHelper helper) {
+        check(helper, 14L, SalaryRules.baseSalary(ResourceLocation.parse("minecolonies:miner")), "miner base salary");
+        check(helper, 10L, SalaryRules.baseSalary(ResourceLocation.parse("minecolonies:baker")), "default salary");
+        check(helper, 0L, SalaryRules.baseSalary(null), "no job");
+        check(helper, 16L, SalaryRules.salary(14, 20), "14 x 1.20 = 16.8, rounded down");
+        check(helper, 14L, SalaryRules.salary(14, 0), "no experience");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void payDayClosedCircuit(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        long before = SalaryRules.totalMoney(village);
+        List<SalaryRules.CitizenPay> citizens = List.of(
+                new SalaryRules.CitizenPay(1, "A", null, 10, true, true),
+                new SalaryRules.CitizenPay(2, "B", null, 20, false, true),
+                new SalaryRules.CitizenPay(3, "Enfant", null, 0, true, false));
+
+        SalaryRules.Day day = SalaryRules.payDay(village, citizens);
+        // A: 10 - rent 3 - food 4 = 3, spends 50% -> 1, saves 2. B (no home): 20 - food 4 = 16, spends 8, saves 8.
+        check(helper, 30L, day.salariesPaid(), "salaries paid");
+        check(helper, 3L, day.rent(), "rent");
+        check(helper, 8L, day.food(), "food");
+        check(helper, 9L, day.spending(), "spending");
+        check(helper, 2L, village.getWallet(1), "A saves");
+        check(helper, 8L, village.getWallet(2), "B saves");
+        check(helper, 0L, village.getWallet(3), "child earns and pays nothing");
+        check(helper, before - 30 + 20, village.getTreasury(), "treasury");
+        check(helper, before, SalaryRules.totalMoney(village), "money is conserved");
+        check(helper, 0L, village.getLastDaySalariesUnpaid(), "nothing unpaid");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void payDayPartialWhenTreasuryIsShort(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village pauvre");
+        village.withdraw(village.getTreasury() - 15); // 15 left for 30 of salaries: everyone gets 50%
+        List<SalaryRules.CitizenPay> citizens = List.of(
+                new SalaryRules.CitizenPay(1, "A", null, 10, false, true),
+                new SalaryRules.CitizenPay(2, "B", null, 20, false, true));
+        long before = SalaryRules.totalMoney(village);
+
+        SalaryRules.Day day = SalaryRules.payDay(village, citizens);
+        check(helper, 15L, day.salariesPaid(), "half of the salaries");
+        check(helper, 15L, village.getLastDaySalariesUnpaid(), "the rest is recorded as unpaid");
+        // A: 5 - food 4 = 1, spends 0 (50% of 1 rounded down). B: 10 - food 4 = 6, spends 3.
+        check(helper, 1L, village.getWallet(1), "A");
+        check(helper, 3L, village.getWallet(2), "B");
+        check(helper, before, SalaryRules.totalMoney(village), "money is conserved");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void savingsOfGoneCitizensReturnToTreasury(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.withdraw(100);
+        village.addToWallet(99, 100); // a citizen who has since left
+        long before = SalaryRules.totalMoney(village);
+
+        SalaryRules.Day day = SalaryRules.payDay(village, List.of());
+        check(helper, 100L, day.inherited(), "savings inherited");
+        check(helper, 0L, village.getWallet(99), "wallet emptied");
+        check(helper, Config.STARTING_TREASURY.get(), village.getTreasury(), "back in the treasury");
+        check(helper, before, SalaryRules.totalMoney(village), "money is conserved");
+        helper.succeed();
+    }
+
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
@@ -212,6 +282,8 @@ public final class EconomyGameTests {
         village.raiseLevelTo(2);
         village.setNaturalResources(Map.of(OAK_LOG, 500L));
         village.recordDay(32, 1);
+        village.addToWallet(7, 42);
+        village.recordSalaries(30, 5, 20);
         data.setLastProcessedDay(12);
 
         var registries = helper.getLevel().registryAccess();
@@ -232,6 +304,10 @@ public final class EconomyGameTests {
         check(helper, 32L, copy.getLastDayGdp(), "GDP");
         check(helper, 1L, copy.getLastDayTaxes(), "taxes");
         check(helper, 12L, loaded.getLastProcessedDay(), "last processed day");
+        check(helper, village.getWallets(), copy.getWallets(), "wallets");
+        check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
+        check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");
+        check(helper, 20L, copy.getLastDayHouseholdPayments(), "household payments");
         helper.succeed();
     }
 

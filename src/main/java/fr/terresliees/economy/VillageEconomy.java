@@ -41,6 +41,13 @@ public class VillageEconomy {
     /** GDP and taxes of the last processed day (phase 2, step 7). */
     private long lastDayGdp;
     private long lastDayTaxes;
+    /** Virtual wallet of each citizen (MineColonies citizen id -> money). Empty wallets are not stored. */
+    private final Map<Integer, Long> wallets = new LinkedHashMap<>();
+    /** Salaries of the last processed day (phase 2, step 8). */
+    private long lastDaySalariesPaid;
+    private long lastDaySalariesUnpaid;
+    /** Rent, food and spending paid back to the treasury by the citizens on the last processed day. */
+    private long lastDayHouseholdPayments;
 
     VillageEconomy(VillageId id, String name, Runnable onChange) {
         this.id = id;
@@ -170,6 +177,68 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Wallets and salaries ---
+
+    public long getWallet(int citizenId) {
+        return wallets.getOrDefault(citizenId, 0L);
+    }
+
+    /** Read-only view of all wallets (citizen id -> money). */
+    public Map<Integer, Long> getWallets() {
+        return Collections.unmodifiableMap(wallets);
+    }
+
+    /** Total money held by the citizens. */
+    public long getTotalSavings() {
+        return wallets.values().stream().mapToLong(Long::longValue).sum();
+    }
+
+    /** Only for SalaryRules, which keeps treasury + wallets constant. */
+    void addToWallet(int citizenId, long amount) {
+        requireNotNegative(amount);
+        if (amount == 0) {
+            return;
+        }
+        wallets.merge(citizenId, amount, Math::addExact);
+        onChange.run();
+    }
+
+    /** Only for SalaryRules. Takes at most what the wallet holds and returns the amount actually taken. */
+    long takeFromWallet(int citizenId, long amount) {
+        requireNotNegative(amount);
+        long taken = Math.min(amount, getWallet(citizenId));
+        if (taken == 0) {
+            return 0;
+        }
+        long left = getWallet(citizenId) - taken;
+        if (left == 0) {
+            wallets.remove(citizenId);
+        } else {
+            wallets.put(citizenId, left);
+        }
+        onChange.run();
+        return taken;
+    }
+
+    public long getLastDaySalariesPaid() {
+        return lastDaySalariesPaid;
+    }
+
+    public long getLastDaySalariesUnpaid() {
+        return lastDaySalariesUnpaid;
+    }
+
+    public long getLastDayHouseholdPayments() {
+        return lastDayHouseholdPayments;
+    }
+
+    void recordSalaries(long paid, long unpaid, long householdPayments) {
+        lastDaySalariesPaid = paid;
+        lastDaySalariesUnpaid = unpaid;
+        lastDayHouseholdPayments = householdPayments;
+        onChange.run();
+    }
+
     // --- Specialty ---
 
     public Specialty getSpecialty() {
@@ -269,6 +338,18 @@ public class VillageEconomy {
         tag.putBoolean("resourcesAnalyzed", resourcesAnalyzed);
         tag.putLong("lastDayGdp", lastDayGdp);
         tag.putLong("lastDayTaxes", lastDayTaxes);
+
+        ListTag walletList = new ListTag();
+        wallets.forEach((citizenId, money) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("citizen", citizenId);
+            entry.putLong("money", money);
+            walletList.add(entry);
+        });
+        tag.put("wallets", walletList);
+        tag.putLong("lastDaySalariesPaid", lastDaySalariesPaid);
+        tag.putLong("lastDaySalariesUnpaid", lastDaySalariesUnpaid);
+        tag.putLong("lastDayHouseholdPayments", lastDayHouseholdPayments);
         return tag;
     }
 
@@ -297,6 +378,14 @@ public class VillageEconomy {
         economy.resourcesAnalyzed = tag.getBoolean("resourcesAnalyzed");
         economy.lastDayGdp = tag.getLong("lastDayGdp");
         economy.lastDayTaxes = tag.getLong("lastDayTaxes");
+
+        for (Tag element : tag.getList("wallets", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.wallets.put(entry.getInt("citizen"), entry.getLong("money"));
+        }
+        economy.lastDaySalariesPaid = tag.getLong("lastDaySalariesPaid");
+        economy.lastDaySalariesUnpaid = tag.getLong("lastDaySalariesUnpaid");
+        economy.lastDayHouseholdPayments = tag.getLong("lastDayHouseholdPayments");
         return economy;
     }
 

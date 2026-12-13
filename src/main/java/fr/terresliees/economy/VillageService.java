@@ -9,6 +9,7 @@ import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.jobs.IJob;
+import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.inventory.InventoryCitizen;
 import com.minecolonies.api.eventbus.events.colony.ColonyCreatedModEvent;
 import com.minecolonies.api.eventbus.events.colony.ColonyDeletedModEvent;
@@ -114,6 +115,29 @@ public final class VillageService {
                     ProductionRules.workerUnits(toolFactor, foodFactor)));
         }
         return workers;
+    }
+
+    /** What the pay day needs to know about each citizen of the colony (phase 2, step 8). */
+    public static List<SalaryRules.CitizenPay> citizenPays(IColony colony) {
+        List<SalaryRules.CitizenPay> result = new ArrayList<>();
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            boolean adult = !citizen.isChild();
+            IJob<?> job = citizen.getJob();
+            ResourceLocation jobId = job == null ? null : job.getJobRegistryEntry().getKey();
+            long salary = adult ? SalaryRules.salary(SalaryRules.baseSalary(jobId), bestSkillLevel(citizen)) : 0;
+            result.add(new SalaryRules.CitizenPay(citizen.getId(), citizen.getName(), jobId, salary,
+                    citizen.getHomeBuilding() != null, adult));
+        }
+        return result;
+    }
+
+    /** Level of the citizen's best MineColonies skill: the measure of experience for salaries. */
+    private static int bestSkillLevel(ICitizenData citizen) {
+        int best = 0;
+        for (Skill skill : Skill.values()) {
+            best = Math.max(best, citizen.getCitizenSkillHandler().getLevel(skill));
+        }
+        return best;
     }
 
     private static List<ItemStack> inventoryOf(ICitizenData citizen) {
