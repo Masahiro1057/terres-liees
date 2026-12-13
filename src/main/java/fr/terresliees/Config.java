@@ -125,6 +125,36 @@ public class Config {
             .comment("Money in the treasury of a newly created village.")
             .defineInRange("startingTreasury", 1000L, 0L, Long.MAX_VALUE / 2);
 
+    public static final ModConfigSpec.IntValue TAX_RATE_PERCENT = BUILDER
+            .comment("Taxes: percentage of the village's daily GDP paid into its treasury every day (rounded down).")
+            .defineInRange("taxRatePercent", 5, 0, 100);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Values (phase 2, step 7) ---
+
+    static {
+        BUILDER.comment("Base value of resources, in virtual money. Used for the GDP, and later as the starting",
+                "point of prices.").push("values");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_VALUES = BUILDER
+            .comment("Base value per unit, as \"item=value\" or \"#item_tag=value\". An exact item wins; otherwise",
+                    "the FIRST matching tag of the list is used, so put precise tags (#c:ores/diamond) before",
+                    "general ones (#c:ores). Tags work with items from any mod.")
+            .defineListAllowEmpty("baseValues",
+                    List.of("#c:ores/diamond=50", "#c:ores/emerald=40", "#c:ores/gold=12", "#c:ores/iron=8",
+                            "#c:ores/lapis=8", "#c:ores/redstone=6", "#c:ores/quartz=6", "#c:ores/copper=4",
+                            "#c:ores/coal=4", "#c:ores=5", "#minecraft:logs=2", "#c:foods/raw_fish=3",
+                            "#c:sands=1", "#c:gravels=1"),
+                    () -> "", Config::isBaseValue);
+
+    public static final ModConfigSpec.LongValue DEFAULT_VALUE = BUILDER
+            .comment("Value of a resource that matches no entry of baseValues.")
+            .defineInRange("defaultValue", 1L, 0L, 1_000_000L);
+
     static {
         BUILDER.pop();
     }
@@ -187,6 +217,25 @@ public class Config {
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static boolean isBaseValue(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2) {
+            return false;
+        }
+        String key = parts[0].trim();
+        if (!isResourceLocation(key.startsWith("#") ? key.substring(1) : key)) {
+            return false;
+        }
+        try {
+            return Long.parseLong(parts[1].trim()) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
 
     private static boolean isJobTool(final Object obj) {
         if (!(obj instanceof String text)) {

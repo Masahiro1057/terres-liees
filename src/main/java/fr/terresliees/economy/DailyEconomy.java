@@ -40,10 +40,14 @@ public final class DailyEconomy {
         runDays(server, days);
     }
 
-    /** Runs the daily economy of every village for the given number of days. */
+    /**
+     * Runs the daily economy of every village for the given number of days:
+     * production into stocks (step 5), then GDP and taxes into the treasury (step 7).
+     */
     public static void runDays(MinecraftServer server, int days) {
         int villages = 0;
         long produced = 0;
+        long totalGdp = 0;
         for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
             ServerLevel level = server.getLevel(colony.getDimension());
             if (level == null) {
@@ -51,8 +55,19 @@ public final class DailyEconomy {
             }
             VillageEconomy economy = VillageService.getOrCreate(level, colony); // also refreshes productions
             produced += economy.applyProduction(days);
+            try {
+                long gdp = ValueRules.dailyGdp(economy.getProductions());
+                long taxes = ValueRules.dailyTaxes(gdp);
+                // Until salaries exist (step 8), taxes are a basic income created for the treasury.
+                economy.deposit(Math.multiplyExact(taxes, (long) days));
+                economy.recordDay(gdp, taxes);
+                totalGdp += gdp;
+            } catch (ArithmeticException e) {
+                TerresLiees.LOGGER.error("GDP of village {} is too large to compute, day skipped", economy.getName());
+            }
             villages++;
         }
-        TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced", days, villages, produced);
+        TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {} per day",
+                days, villages, produced, totalGdp);
     }
 }

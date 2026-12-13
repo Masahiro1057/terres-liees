@@ -25,6 +25,7 @@ import fr.terresliees.economy.Production;
 import fr.terresliees.economy.Specialty;
 import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.TradeTier;
+import fr.terresliees.economy.ValueRules;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageId;
 import fr.terresliees.economy.VillageService;
@@ -56,6 +57,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *
  * /terresliees runday   runs one day of economy for every village now
+ * /terresliees value &lt;item&gt;   base value of an item and the config entry it comes from
  * /terresliees trade &lt;sellerId&gt; &lt;buyerId&gt; &lt;item&gt; &lt;amount&gt; &lt;unitPrice&gt;   trade between two villages
  * /terresliees testvillage create [name] | list | remove &lt;id&gt;   fictitious villages with no colony,
  *                                          to test trades (negative ids, no production)
@@ -115,6 +117,9 @@ public final class VillageDebugCommand {
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("runday")
                         .executes(VillageDebugCommand::runDay))
+                .then(Commands.literal("value")
+                        .then(Commands.argument("item", ItemArgument.item(buildContext))
+                                .executes(VillageDebugCommand::showValue)))
                 .then(Commands.literal("trade")
                         .then(Commands.argument("seller", IntegerArgumentType.integer())
                                 .then(Commands.argument("buyer", IntegerArgumentType.integer())
@@ -229,6 +234,8 @@ public final class VillageDebugCommand {
         List<String> lines = new ArrayList<>();
         lines.add("=== " + economy.getName() + " (" + economy.getId() + ") ===");
         lines.add("Trésor : " + economy.getTreasury());
+        lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
+                + " (impôts : " + economy.getLastDayTaxes() + ")");
         lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
         lines.add("Échanges débloqués : " + Arrays.stream(TradeTier.values())
                 .filter(economy::isUnlocked)
@@ -404,6 +411,15 @@ public final class VillageDebugCommand {
         VillageEconomy economy = villageByNumber(level, IntegerArgumentType.getInteger(context, "villageId")).economy();
         EconomyData.get(level.getServer()).remove(economy.getId());
         return reply(context, "Village de test " + economy.getName() + " supprimé.");
+    }
+
+    /** Shows the base value of an item and which config entry gives it. */
+    private static int showValue(CommandContext<CommandSourceStack> context) {
+        ResourceLocation resource = itemId(context);
+        ValueRules.Value value = ValueRules.describeValue(resource);
+        context.getSource().sendSuccess(() -> Component.literal(
+                "Valeur de base de " + resource + " : " + value.value() + " (" + value.source() + ")"), false);
+        return (int) Math.min(value.value(), Integer.MAX_VALUE);
     }
 
     private static int runDay(CommandContext<CommandSourceStack> context) {

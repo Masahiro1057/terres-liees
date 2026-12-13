@@ -38,6 +38,9 @@ public class VillageEconomy {
      */
     private final Map<ResourceLocation, Long> naturalResources = new LinkedHashMap<>();
     private boolean resourcesAnalyzed;
+    /** GDP and taxes of the last processed day (phase 2, step 7). */
+    private long lastDayGdp;
+    private long lastDayTaxes;
 
     VillageEconomy(VillageId id, String name, Runnable onChange) {
         this.id = id;
@@ -71,7 +74,7 @@ public class VillageEconomy {
 
     public void deposit(long amount) {
         requireNotNegative(amount);
-        treasury += amount;
+        treasury = Math.addExact(treasury, amount); // throws instead of silently overflowing
         onChange.run();
     }
 
@@ -102,7 +105,7 @@ public class VillageEconomy {
         if (amount == 0) {
             return;
         }
-        stocks.merge(resource, amount, Long::sum);
+        stocks.merge(resource, amount, Math::addExact); // throws instead of silently overflowing
         onChange.run();
     }
 
@@ -148,6 +151,23 @@ public class VillageEconomy {
             total += amount;
         }
         return total;
+    }
+
+    // --- GDP and taxes ---
+
+    public long getLastDayGdp() {
+        return lastDayGdp;
+    }
+
+    public long getLastDayTaxes() {
+        return lastDayTaxes;
+    }
+
+    /** Remembers the GDP and taxes of the day that was just processed (the taxes are paid separately). */
+    public void recordDay(long gdp, long taxes) {
+        lastDayGdp = gdp;
+        lastDayTaxes = taxes;
+        onChange.run();
     }
 
     // --- Specialty ---
@@ -247,6 +267,8 @@ public class VillageEconomy {
         });
         tag.put("naturalResources", naturalList);
         tag.putBoolean("resourcesAnalyzed", resourcesAnalyzed);
+        tag.putLong("lastDayGdp", lastDayGdp);
+        tag.putLong("lastDayTaxes", lastDayTaxes);
         return tag;
     }
 
@@ -273,6 +295,8 @@ public class VillageEconomy {
         }
         // Missing in data saved before step 3: false, so the village is analysed the next time it is used.
         economy.resourcesAnalyzed = tag.getBoolean("resourcesAnalyzed");
+        economy.lastDayGdp = tag.getLong("lastDayGdp");
+        economy.lastDayTaxes = tag.getLong("lastDayTaxes");
         return economy;
     }
 

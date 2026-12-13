@@ -27,6 +27,10 @@
 
   "terresliees.configuration.money": "Money",
   "terresliees.configuration.startingTreasury": "Starting Treasury",
+  "terresliees.configuration.taxRatePercent": "Tax Rate (%)",
+  "terresliees.configuration.values": "Values",
+  "terresliees.configuration.baseValues": "Base Values",
+  "terresliees.configuration.defaultValue": "Default Value",
 
   "terresliees.configuration.production": "Production",
   "terresliees.configuration.jobSpecialties": "Producing Jobs",
