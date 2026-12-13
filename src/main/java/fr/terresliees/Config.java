@@ -34,9 +34,63 @@ public class Config {
             .comment("A list of items to log on common setup.")
             .defineListAllowEmpty("items", List.of("minecraft:iron_ingot"), () -> "", Config::validateItemName);
 
+    // --- Resource analysis (phase 2, step 3) ---
+
+    static {
+        BUILDER.comment("How a new village analyses the land around it to find its natural resources.",
+                "The analysis runs once, when the village is created, and only reads chunks that are already loaded.")
+                .push("resourceAnalysis");
+    }
+
+    public static final ModConfigSpec.IntValue SCAN_RADIUS = BUILDER
+            .comment("Radius, in blocks, of the area analysed around the colony center.")
+            .defineInRange("scanRadius", 48, 16, 128);
+
+    public static final ModConfigSpec.IntValue SCAN_STEP = BUILDER
+            .comment("One column of blocks is analysed every N blocks (higher = faster but less precise).")
+            .defineInRange("scanStep", 4, 1, 16);
+
+    public static final ModConfigSpec.IntValue SCAN_DEPTH = BUILDER
+            .comment("How many blocks below the surface each column is analysed.")
+            .defineInRange("scanDepth", 64, 8, 256);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> RESOURCE_BLOCK_TAGS = BUILDER
+            .comment("Block tags that count as natural resources. A block found in one of these tags",
+                    "gives the village the matching item as a resource. Tags work with blocks from any mod.")
+            .defineListAllowEmpty("resourceBlockTags",
+                    List.of("minecraft:logs", "c:ores", "c:sands", "c:gravels"),
+                    () -> "", Config::isResourceLocation);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BIOME_RESOURCES = BUILDER
+            .comment("Resources given by biomes, as \"biome_tag=item\". The more of the area is covered by",
+                    "a biome with this tag, the more abundant the resource. Works with biomes from any mod.")
+            .defineListAllowEmpty("biomeResources",
+                    List.of("c:is_ocean=minecraft:cod", "c:is_river=minecraft:salmon"),
+                    () -> "", Config::isBiomeResource);
+
+    public static final ModConfigSpec.IntValue MIN_ABUNDANCE = BUILDER
+            .comment("Resources less abundant than this (estimated number of blocks) are ignored.")
+            .defineInRange("minAbundance", 16, 1, Integer.MAX_VALUE);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean validateItemName(final Object obj) {
         return obj instanceof String itemName && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemName));
+    }
+
+    private static boolean isResourceLocation(final Object obj) {
+        return obj instanceof String text && ResourceLocation.tryParse(text) != null;
+    }
+
+    private static boolean isBiomeResource(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        return parts.length == 2 && isResourceLocation(parts[0].trim()) && isResourceLocation(parts[1].trim());
     }
 }

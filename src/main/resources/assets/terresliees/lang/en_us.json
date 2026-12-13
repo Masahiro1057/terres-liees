@@ -9,5 +9,13 @@
   "terresliees.configuration.items": "Item List",
   "terresliees.configuration.logDirtBlock": "Log Dirt Block",
   "terresliees.configuration.magicNumberIntroduction": "Magic Number Text",
-  "terresliees.configuration.magicNumber": "Magic Number"
+  "terresliees.configuration.magicNumber": "Magic Number",
+
+  "terresliees.configuration.resourceAnalysis": "Resource Analysis",
+  "terresliees.configuration.scanRadius": "Scan Radius",
+  "terresliees.configuration.scanStep": "Scan Step",
+  "terresliees.configuration.scanDepth": "Scan Depth",
+  "terresliees.configuration.resourceBlockTags": "Resource Block Tags",
+  "terresliees.configuration.biomeResources": "Biome Resources",
+  "terresliees.configuration.minAbundance": "Minimum Abundance"
 }

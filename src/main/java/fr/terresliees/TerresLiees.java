@@ -2,6 +2,8 @@ package fr.terresliees;
 
 import org.slf4j.Logger;
 
+import fr.terresliees.economy.VillageService;
+
 import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -91,6 +93,9 @@ public class TerresLiees {
     private void commonSetup(FMLCommonSetupEvent event) {
         // Some common setup code
         LOGGER.info("HELLO FROM COMMON SETUP");
+
+        // Create a village economy with each new MineColonies colony.
+        event.enqueueWork(VillageService::registerMineColoniesEvents);
 
         if (Config.LOG_DIRT_BLOCK.getAsBoolean()) {
             LOGGER.info("DIRT BLOCK >> {}", BuiltInRegistries.BLOCK.getKey(Blocks.DIRT));

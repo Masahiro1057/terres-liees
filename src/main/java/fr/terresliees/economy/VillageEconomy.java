@@ -30,6 +30,12 @@ public class VillageEconomy {
     private final Map<ResourceLocation, Long> stocks = new LinkedHashMap<>();
     private final List<Production> productions = new ArrayList<>();
     private Specialty specialty = Specialty.NONE;
+    /**
+     * What the land around the village offers (not what it has in stock): resource id -> abundance,
+     * an estimated number of blocks (or of blocks of area, for biome resources). Filled once by {@link ResourceAnalyzer}.
+     */
+    private final Map<ResourceLocation, Long> naturalResources = new LinkedHashMap<>();
+    private boolean resourcesAnalyzed;
 
     VillageEconomy(VillageId id, String name, Runnable onChange) {
         this.id = id;
@@ -138,6 +144,27 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Natural resources ---
+
+    /** Read-only view of the natural resources, most abundant first. */
+    public Map<ResourceLocation, Long> getNaturalResources() {
+        return Collections.unmodifiableMap(naturalResources);
+    }
+
+    public boolean areResourcesAnalyzed() {
+        return resourcesAnalyzed;
+    }
+
+    /** Stores the result of a resource analysis, sorted from the most to the least abundant. */
+    public void setNaturalResources(Map<ResourceLocation, Long> resources) {
+        naturalResources.clear();
+        resources.entrySet().stream()
+                .sorted(Map.Entry.<ResourceLocation, Long>comparingByValue().reversed())
+                .forEach(entry -> naturalResources.put(entry.getKey(), entry.getValue()));
+        resourcesAnalyzed = true;
+        onChange.run();
+    }
+
     // --- Saving and loading ---
 
     CompoundTag save() {
@@ -160,6 +187,16 @@ public class VillageEconomy {
         tag.put("productions", productionList);
 
         tag.putString("specialty", specialty.name());
+
+        ListTag naturalList = new ListTag();
+        naturalResources.forEach((resource, abundance) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("resource", resource.toString());
+            entry.putLong("abundance", abundance);
+            naturalList.add(entry);
+        });
+        tag.put("naturalResources", naturalList);
+        tag.putBoolean("resourcesAnalyzed", resourcesAnalyzed);
         return tag;
     }
 
@@ -177,6 +214,13 @@ public class VillageEconomy {
         }
 
         economy.specialty = Specialty.fromName(tag.getString("specialty"));
+
+        for (Tag element : tag.getList("naturalResources", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.naturalResources.put(ResourceLocation.parse(entry.getString("resource")), entry.getLong("abundance"));
+        }
+        // Missing in data saved before step 3: false, so the village is analysed the next time it is used.
+        economy.resourcesAnalyzed = tag.getBoolean("resourcesAnalyzed");
         return economy;
     }
 

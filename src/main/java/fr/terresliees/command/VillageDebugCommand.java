@@ -17,11 +17,10 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 
 import fr.terresliees.TerresLiees;
-import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.Specialty;
 import fr.terresliees.economy.VillageEconomy;
-import fr.terresliees.economy.VillageId;
+import fr.terresliees.economy.VillageService;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -43,7 +42,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village here &lt;action&gt;      the colony the player is standing in
  * /terresliees village &lt;colonyId&gt; &lt;action&gt;  a colony of the current dimension, by id
  *
- * actions: info | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
+ * actions: info | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | production add &lt;item&gt; &lt;amountPerDay&gt; | production clear | specialty &lt;name&gt;
  * </pre>
  */
@@ -56,6 +55,10 @@ public final class VillageDebugCommand {
             id -> Component.literal("Aucune colonie n°" + id + " dans cette dimension."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
+    private static final int MAX_RESOURCES_SHOWN = 15;
+
+    private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
+            Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
     private static final SimpleCommandExceptionType EMPTY_NAME = new SimpleCommandExceptionType(
             Component.literal("Le nom ne peut pas être vide."));
     private static final SimpleCommandExceptionType NOT_ENOUGH_MONEY = new SimpleCommandExceptionType(
@@ -66,7 +69,7 @@ public final class VillageDebugCommand {
     /** Finds which village a command is about (the "here" or "<colonyId>" part). */
     @FunctionalInterface
     private interface VillageResolver {
-        VillageId resolve(CommandContext<CommandSourceStack> context) throws CommandSyntaxException;
+        IColony resolve(CommandContext<CommandSourceStack> context) throws CommandSyntaxException;
     }
 
     /** Runs an action on a village and returns a value for Minecraft (1 = success). */
@@ -95,6 +98,8 @@ public final class VillageDebugCommand {
         return node
                 .then(Commands.literal("info")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showInfo)))
+                .then(Commands.literal("analyze")
+                        .executes(ctx -> analyze(ctx, resolver)))
                 .then(Commands.literal("rename")
                         .then(Commands.argument("name", StringArgumentType.greedyString())
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::rename))))
@@ -125,31 +130,31 @@ public final class VillageDebugCommand {
 
     private static int run(CommandContext<CommandSourceStack> context, VillageResolver resolver, VillageAction action)
             throws CommandSyntaxException {
-        VillageId id = resolver.resolve(context);
-        VillageEconomy economy = EconomyData.get(context.getSource().getServer()).getOrCreate(id);
+        IColony colony = resolver.resolve(context);
+        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
         return action.run(context, economy);
     }
 
     // --- Finding the village ---
 
-    private static VillageId villageHere(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static IColony villageHere(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         IColony colony = IColonyManager.getInstance()
                 .getColonyByPosFromWorld(level, BlockPos.containing(context.getSource().getPosition()));
         if (colony == null) {
             throw NOT_IN_COLONY.create();
         }
-        return new VillageId(colony.getDimension(), colony.getID());
+        return colony;
     }
 
-    private static VillageId villageById(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static IColony villageById(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int colonyId = IntegerArgumentType.getInteger(context, "colonyId");
         ServerLevel level = context.getSource().getLevel();
         IColony colony = IColonyManager.getInstance().getColonyByWorld(colonyId, level);
         if (colony == null) {
             throw UNKNOWN_COLONY.create(colonyId);
         }
-        return new VillageId(colony.getDimension(), colony.getID());
+        return colony;
     }
 
     // --- Actions ---
@@ -168,8 +173,32 @@ public final class VillageDebugCommand {
         lines.add("Productions : " + (productions.isEmpty() ? "aucune" : ""));
         productions.forEach(p -> lines.add("  - " + p.resource() + " : " + p.amountPerDay() + " / jour"));
 
+        if (!economy.areResourcesAnalyzed()) {
+            lines.add("Ressources naturelles : pas encore analysées (chunks non chargés)");
+        } else {
+            Map<ResourceLocation, Long> natural = economy.getNaturalResources();
+            lines.add("Ressources naturelles : " + (natural.isEmpty() ? "aucune" : ""));
+            natural.entrySet().stream().limit(MAX_RESOURCES_SHOWN)
+                    .forEach(e -> lines.add("  - " + e.getKey() + " : ~" + e.getValue()));
+            if (natural.size() > MAX_RESOURCES_SHOWN) {
+                lines.add("  ... et " + (natural.size() - MAX_RESOURCES_SHOWN) + " autres");
+            }
+        }
+
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return 1;
+    }
+
+    /** Runs the resource analysis again (for example after changing the config). */
+    private static int analyze(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        IColony colony = resolver.resolve(context);
+        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
+        if (!VillageService.analyzeResources(context.getSource().getLevel(), colony, economy)) {
+            throw CHUNKS_NOT_LOADED.create();
+        }
+        return reply(context, "Ressources de " + economy.getName() + " analysées : "
+                + economy.getNaturalResources().size() + " trouvées.");
     }
 
     private static int rename(CommandContext<CommandSourceStack> context, VillageEconomy economy)
