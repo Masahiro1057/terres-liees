@@ -49,6 +49,9 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
    2. objets fabriqués ;
    3. livres enchantés et objets avancés.
 5. ✅ **Production réelle** : un village ne vend que ce qu'il a réellement produit.
+   - Chaque ouvrier d'un métier producteur (bûcheron, mineur, pêcheur, carrier…) produit chaque jour une quantité tirée des ressources naturelles de sa spécialité.
+   - Outil obligatoire : sans l'outil de son métier dans son inventaire, l'ouvrier ne produit rien. Bonus selon la qualité (bois/or ×0,75, pierre ×1, fer ×1,25, diamant/netherite ×1,5).
+   - Nourriture : production proportionnelle à la satiété MineColonies (100 % à partir de 10 sur 20, plancher de 25 %, rien si affamé).
 6. **Monnaie virtuelle et trésor** : entre villages, la monnaie est un nombre. Le trésor monte à la vente, baisse à l'achat. Les vraies émeraudes n'apparaissent que dans les échanges avec le joueur.
 7. **PIB et impôts** : PIB = valeur de la production par jour de jeu. Les impôts (petit pourcentage du PIB) donnent un revenu de base. Calcul une fois par jour de jeu.
 8. **Salaires** : chaque villageois touche un salaire du trésor selon son métier et son expérience, paie logement et nourriture, dépense le reste. Calcul une fois par jour de jeu, sans pièces dans l'inventaire.

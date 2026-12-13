@@ -3,6 +3,7 @@ package fr.terresliees.command;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,7 @@ import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.TradeTier;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageService;
+import fr.terresliees.economy.WorkerOutput;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -46,7 +48,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village here &lt;action&gt;      the colony the player is standing in
  * /terresliees village &lt;colonyId&gt; &lt;action&gt;  a colony of the current dimension, by id
  *
- * actions: info | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
+ * actions: info | workers | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *
  * /terresliees runday   runs one day of economy for every village now
@@ -107,6 +109,8 @@ public final class VillageDebugCommand {
         return node
                 .then(Commands.literal("info")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showInfo)))
+                .then(Commands.literal("workers")
+                        .executes(ctx -> showWorkers(ctx, resolver)))
                 .then(Commands.literal("analyze")
                         .executes(ctx -> analyze(ctx, resolver)))
                 .then(Commands.literal("rename")
@@ -198,6 +202,25 @@ public final class VillageDebugCommand {
 
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return 1;
+    }
+
+    /** Lists the producing workers with their tool and food factors and their daily production. */
+    private static int showWorkers(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        IColony colony = resolver.resolve(context);
+        VillageEconomy economy = VillageService.getOrCreate(context.getSource().getLevel(), colony);
+        List<WorkerOutput> workers = VillageService.workerOutputs(colony);
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Ouvriers producteurs de " + economy.getName() + " : " + workers.size() + " ===");
+        for (WorkerOutput worker : workers) {
+            String tool = worker.toolFactor() == 0 ? "SANS OUTIL"
+                    : String.format(Locale.ROOT, "outil x%.2f", worker.toolFactor());
+            lines.add(String.format(Locale.ROOT, "  - %s (%s, %s) : %s, nourriture %d%% -> %d / jour",
+                    worker.citizenName(), worker.job().getPath(), worker.specialty().name(), tool,
+                    Math.round(worker.foodFactor() * 100), worker.units()));
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return workers.size();
     }
 
     /** Runs the resource analysis again (for example after changing the config). */

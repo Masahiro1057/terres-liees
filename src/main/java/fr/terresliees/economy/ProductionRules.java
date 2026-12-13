@@ -8,12 +8,18 @@ import java.util.List;
 import java.util.Map;
 
 import fr.terresliees.Config;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TieredItem;
 
 /**
  * Rules of phase 2, step 5: what a village produces each day.
- * Each worker of a producing job (config: production.jobSpecialties) produces a fixed amount per day,
- * spread over the village's natural resources of the job's specialty, in proportion to their abundance.
+ * Each worker of a producing job (config: production.jobSpecialties) produces a daily amount that depends
+ * on its tool (required, better tools produce more) and on how well fed it is. The amounts of all workers
+ * of a specialty are spread over the village's natural resources of that specialty, in proportion to their abundance.
  * All amounts are whole numbers and nothing is lost to rounding: the total is always exact.
  */
 public final class ProductionRules {
@@ -31,24 +37,78 @@ public final class ProductionRules {
         return result;
     }
 
+    /** Job id -> the tool tag a worker of this job needs. Jobs that are not in the map need no tool. */
+    public static Map<ResourceLocation, TagKey<Item>> jobTools() {
+        Map<ResourceLocation, TagKey<Item>> result = new HashMap<>();
+        for (String entry : Config.JOB_TOOLS.get()) {
+            String[] parts = entry.split("=");
+            result.put(ResourceLocation.parse(parts[0].trim()),
+                    TagKey.create(Registries.ITEM, ResourceLocation.parse(parts[1].trim())));
+        }
+        return result;
+    }
+
+    /**
+     * Production multiplier given by the best matching tool of the inventory, or 0 if there is none.
+     * A null {@code requiredTool} means the job needs no tool: the multiplier is then 1.
+     */
+    public static double toolFactor(List<ItemStack> inventory, TagKey<Item> requiredTool) {
+        if (requiredTool == null) {
+            return 1.0;
+        }
+        Map<ResourceLocation, Double> tierMultipliers = readTierMultipliers();
+        double best = 0;
+        for (ItemStack stack : inventory) {
+            if (!stack.isEmpty() && stack.is(requiredTool)) {
+                best = Math.max(best, tierMultiplier(stack, tierMultipliers));
+            }
+        }
+        return best;
+    }
+
+    /** Multiplier of a tool's quality, recognised by its tier's "incorrect for" block tag. 1 if it has no tier. */
+    private static double tierMultiplier(ItemStack tool, Map<ResourceLocation, Double> tierMultipliers) {
+        if (tool.getItem() instanceof TieredItem tiered) {
+            ResourceLocation tierTag = tiered.getTier().getIncorrectBlocksForDrops().location();
+            return tierMultipliers.getOrDefault(tierTag, 1.0);
+        }
+        return 1.0;
+    }
+
+    /**
+     * Production factor from a worker's MineColonies saturation (0 to 20): 1 when well fed, lower when hungry
+     * (proportional, but never under hungryMinFactor), 0 when starving.
+     */
+    public static double foodFactor(double saturation) {
+        if (saturation <= 0) {
+            return 0;
+        }
+        double factor = Math.min(1.0, saturation / Config.WELL_FED_SATURATION.get());
+        return Math.max(factor, Config.HUNGRY_MIN_FACTOR.get());
+    }
+
+    /** Units one worker produces in a day, rounded down to a whole number. */
+    public static long workerUnits(double toolFactor, double foodFactor) {
+        return (long) Math.floor(Config.UNITS_PER_WORKER_PER_DAY.getAsInt() * toolFactor * foodFactor);
+    }
+
     /**
      * Computes the daily productions of a village.
      *
      * @param naturalResources the village's natural resources (resource -> abundance)
-     * @param workers          number of producing workers per specialty
+     * @param unitsBySpecialty units produced per day by all the workers of each specialty (see workerUnits)
      */
     public static List<Production> computeProductions(Map<ResourceLocation, Long> naturalResources,
-                                                      Map<Specialty, Integer> workers) {
-        long unitsPerWorker = Config.UNITS_PER_WORKER_PER_DAY.getAsInt();
+                                                      Map<Specialty, Long> unitsBySpecialty) {
         Map<Specialty, Map<ResourceLocation, Long>> groups = SpecialtyRules.groupBySpecialty(naturalResources);
 
         Map<ResourceLocation, Long> amounts = new LinkedHashMap<>();
-        workers.forEach((specialty, count) -> {
+        unitsBySpecialty.forEach((specialty, units) -> {
             Map<ResourceLocation, Long> resources = groups.get(specialty);
             if (resources == null || resources.isEmpty()) {
                 return; // no land resource for these workers: they produce nothing
             }
-            split(unitsPerWorker * count, resources).forEach((resource, amount) -> amounts.merge(resource, amount, Long::sum));
+            split(units, resources).forEach((resource, amount) -> amounts.merge(resource, amount, Long::sum));
         });
 
         List<Production> productions = new ArrayList<>();
@@ -58,6 +118,15 @@ public final class ProductionRules {
             }
         });
         return productions;
+    }
+
+    private static Map<ResourceLocation, Double> readTierMultipliers() {
+        Map<ResourceLocation, Double> result = new HashMap<>();
+        for (String entry : Config.TOOL_TIER_MULTIPLIERS.get()) {
+            String[] parts = entry.split("=");
+            result.put(ResourceLocation.parse(parts[0].trim()), Double.parseDouble(parts[1].trim()));
+        }
+        return result;
     }
 
     /**

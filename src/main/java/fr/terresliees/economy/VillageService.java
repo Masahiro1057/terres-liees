@@ -1,12 +1,15 @@
 package fr.terresliees.economy;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.jobs.IJob;
+import com.minecolonies.api.inventory.InventoryCitizen;
 import com.minecolonies.api.eventbus.events.colony.ColonyCreatedModEvent;
 import com.minecolonies.api.eventbus.events.colony.ColonyDeletedModEvent;
 import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent;
@@ -14,6 +17,9 @@ import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent
 import fr.terresliees.TerresLiees;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * The link between MineColonies colonies and village economies.
@@ -56,7 +62,8 @@ public final class VillageService {
 
     /**
      * Returns the village of a colony, creating it if needed and bringing it up to date:
-     * land analysed and specialty chosen (once), level matching the colony's size, productions matching its workers.
+     * land analysed and specialty chosen (once), level matching the colony's size, productions matching its workers
+     * (their number, tools and food).
      */
     public static VillageEconomy getOrCreate(ServerLevel level, IColony colony) {
         VillageEconomy economy = EconomyData.get(level.getServer()).getOrCreate(idOf(colony));
@@ -71,29 +78,51 @@ public final class VillageService {
         return economy;
     }
 
-    /** Recomputes the village's daily productions from the colony's current workers. */
+    /** Recomputes the village's daily productions from the colony's current workers, their tools and food. */
     public static void updateProductions(IColony colony, VillageEconomy economy) {
-        var productions = ProductionRules.computeProductions(economy.getNaturalResources(), countProducingWorkers(colony));
+        Map<Specialty, Long> unitsBySpecialty = new EnumMap<>(Specialty.class);
+        for (WorkerOutput worker : workerOutputs(colony)) {
+            unitsBySpecialty.merge(worker.specialty(), worker.units(), Long::sum);
+        }
+        List<Production> productions = ProductionRules.computeProductions(economy.getNaturalResources(), unitsBySpecialty);
         if (!productions.equals(economy.getProductions())) {
             economy.setProductions(productions);
         }
     }
 
-    /** Number of citizens per specialty whose job produces resources (config: production.jobSpecialties). */
-    public static Map<Specialty, Integer> countProducingWorkers(IColony colony) {
+    /**
+     * One entry per citizen whose job produces resources (config: production.jobSpecialties), with what
+     * it produces per day given its tool and how well fed it is.
+     */
+    public static List<WorkerOutput> workerOutputs(IColony colony) {
         Map<ResourceLocation, Specialty> jobSpecialties = ProductionRules.jobSpecialties();
-        Map<Specialty, Integer> workers = new EnumMap<>(Specialty.class);
+        Map<ResourceLocation, TagKey<Item>> jobTools = ProductionRules.jobTools();
+        List<WorkerOutput> workers = new ArrayList<>();
         for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
             IJob<?> job = citizen.getJob();
             if (job == null) {
                 continue;
             }
-            Specialty specialty = jobSpecialties.get(job.getJobRegistryEntry().getKey());
-            if (specialty != null) {
-                workers.merge(specialty, 1, Integer::sum);
+            ResourceLocation jobId = job.getJobRegistryEntry().getKey();
+            Specialty specialty = jobSpecialties.get(jobId);
+            if (specialty == null) {
+                continue;
             }
+            double toolFactor = ProductionRules.toolFactor(inventoryOf(citizen), jobTools.get(jobId));
+            double foodFactor = ProductionRules.foodFactor(citizen.getSaturation());
+            workers.add(new WorkerOutput(citizen.getName(), jobId, specialty, toolFactor, foodFactor,
+                    ProductionRules.workerUnits(toolFactor, foodFactor)));
         }
         return workers;
+    }
+
+    private static List<ItemStack> inventoryOf(ICitizenData citizen) {
+        InventoryCitizen inventory = citizen.getInventory();
+        List<ItemStack> stacks = new ArrayList<>(inventory.getSlots());
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            stacks.add(inventory.getStackInSlot(slot));
+        }
+        return stacks;
     }
 
     /** Raises the village's level if the colony has grown enough (levels never go down). */

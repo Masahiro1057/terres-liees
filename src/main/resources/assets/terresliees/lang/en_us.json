@@ -28,5 +28,9 @@
   "terresliees.configuration.production": "Production",
   "terresliees.configuration.jobSpecialties": "Producing Jobs",
   "terresliees.configuration.unitsPerWorkerPerDay": "Units per Worker per Day",
-  "terresliees.configuration.maxCatchUpDays": "Max Catch-up Days"
+  "terresliees.configuration.maxCatchUpDays": "Max Catch-up Days",
+  "terresliees.configuration.jobTools": "Required Tools",
+  "terresliees.configuration.toolTierMultipliers": "Tool Quality Multipliers",
+  "terresliees.configuration.wellFedSaturation": "Well-fed Saturation",
+  "terresliees.configuration.hungryMinFactor": "Hungry Minimum Factor"
 }

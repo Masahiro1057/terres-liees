@@ -140,11 +140,61 @@ public class Config {
                     "are counted.")
             .defineInRange("maxCatchUpDays", 7, 1, 365);
 
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> JOB_TOOLS = BUILDER
+            .comment("Tool a worker needs in its inventory to produce, as \"job_id=item_tag\".",
+                    "Without it, the worker produces nothing. Jobs not listed here need no tool.")
+            .defineListAllowEmpty("jobTools",
+                    List.of("minecolonies:lumberjack=minecraft:axes", "minecolonies:miner=minecraft:pickaxes",
+                            "minecolonies:fisherman=c:tools/fishing_rod", "minecolonies:quarrier=minecraft:pickaxes"),
+                    () -> "", Config::isJobTool);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> TOOL_TIER_MULTIPLIERS = BUILDER
+            .comment("Production multiplier by tool quality, as \"tier_block_tag=multiplier\". The quality of a tool",
+                    "is recognised by its tier's \"incorrect for\" block tag, which tools from other mods also use.",
+                    "Tools without a tier (fishing rods) or with an unlisted tier have a multiplier of 1.")
+            .defineListAllowEmpty("toolTierMultipliers",
+                    List.of("minecraft:incorrect_for_wooden_tool=0.75", "minecraft:incorrect_for_gold_tool=0.75",
+                            "minecraft:incorrect_for_stone_tool=1.0", "minecraft:incorrect_for_iron_tool=1.25",
+                            "minecraft:incorrect_for_diamond_tool=1.5", "minecraft:incorrect_for_netherite_tool=1.5"),
+                    () -> "", Config::isTagMultiplier);
+
+    public static final ModConfigSpec.DoubleValue WELL_FED_SATURATION = BUILDER
+            .comment("MineColonies saturation (0 to 20) from which a worker is well fed and produces 100%.",
+                    "Below it, production goes down in proportion to saturation; at 0 the worker produces nothing.")
+            .defineInRange("wellFedSaturation", 10.0, 0.1, 20.0);
+
+    public static final ModConfigSpec.DoubleValue HUNGRY_MIN_FACTOR = BUILDER
+            .comment("Lowest production factor of a hungry worker who still has some saturation (0.25 = 25%).")
+            .defineInRange("hungryMinFactor", 0.25, 0.0, 1.0);
+
     static {
         BUILDER.pop();
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static boolean isJobTool(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        return parts.length == 2 && isResourceLocation(parts[0].trim()) && isResourceLocation(parts[1].trim());
+    }
+
+    private static boolean isTagMultiplier(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2 || !isResourceLocation(parts[0].trim())) {
+            return false;
+        }
+        try {
+            return Double.parseDouble(parts[1].trim()) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
 
     private static boolean isJobSpecialty(final Object obj) {
         if (!(obj instanceof String text)) {
