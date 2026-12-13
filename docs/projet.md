@@ -41,8 +41,8 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 
 Étapes, dans l'ordre :
 
-1. **Renommer le mod** : remplacer `examplemod` par l'identifiant définitif du mod partout (gradle.properties, packages, métadonnées). Déclarer MineColonies comme dépendance dans les métadonnées.
-2. **Modèle de données d'un village économique** : trésor (nombre), stocks de ressources, liste de productions, spécialité. Sauvegarde dans les données du monde (pas d'entités).
+1. ✅ **Renommer le mod** : remplacer `examplemod` par l'identifiant définitif du mod partout (gradle.properties, packages, métadonnées). Déclarer MineColonies comme dépendance dans les métadonnées.
+2. ✅ **Modèle de données d'un village économique** : trésor (nombre), stocks de ressources, liste de productions, spécialité. Sauvegarde dans les données du monde (pas d'entités).
 3. **Ressources selon le biome** : à la création, le village analyse les biomes et blocs autour de lui et en déduit ses ressources (marche avec n'importe quel mod de biomes).
 4. **Spécialisation** : chaque village a une spécialité de production (bois, minerais, etc.) et des niveaux qui débloquent des échanges :
    1. ressources brutes ;
