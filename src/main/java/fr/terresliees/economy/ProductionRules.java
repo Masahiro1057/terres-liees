@@ -100,16 +100,9 @@ public final class ProductionRules {
      */
     public static List<Production> computeProductions(Map<ResourceLocation, Long> naturalResources,
                                                       Map<Specialty, Long> unitsBySpecialty) {
-        Map<Specialty, Map<ResourceLocation, Long>> groups = SpecialtyRules.groupBySpecialty(naturalResources);
-
         Map<ResourceLocation, Long> amounts = new LinkedHashMap<>();
-        unitsBySpecialty.forEach((specialty, units) -> {
-            Map<ResourceLocation, Long> resources = groups.get(specialty);
-            if (resources == null || resources.isEmpty()) {
-                return; // no land resource for these workers: they produce nothing
-            }
-            split(units, resources).forEach((resource, amount) -> amounts.merge(resource, amount, Long::sum));
-        });
+        productionsBySpecialty(naturalResources, unitsBySpecialty).values()
+                .forEach(resources -> resources.forEach((resource, amount) -> amounts.merge(resource, amount, Long::sum)));
 
         List<Production> productions = new ArrayList<>();
         amounts.forEach((resource, amount) -> {
@@ -118,6 +111,81 @@ public final class ProductionRules {
             }
         });
         return productions;
+    }
+
+    /**
+     * Daily pay of each producing worker for its production (phase 2, step 9), before the minimum income.
+     * <ol>
+     *   <li>The base value of the whole day's production is added up, all specialties together.</li>
+     *   <li>The domestic price is applied once to that total: this is what the treasury pays for the day.
+     *       Applying it to the total rather than item by item avoids losing the rounding of every unit.</li>
+     *   <li>That amount is split between the specialties in proportion to the base value they produced, then
+     *       between each specialty's workers in proportion to the units each of them produced. Both splits use
+     *       the largest remainder method, so exactly the whole amount is paid.</li>
+     * </ol>
+     * A worker who produced nothing (no tool, starving, no land resource) gets 0 here; see {@link #withMinimumIncome}.
+     *
+     * @return citizen id -> pay, with an entry (possibly 0) for every producing worker
+     */
+    public static Map<Integer, Long> productionPay(List<WorkerOutput> workers, Map<ResourceLocation, Long> naturalResources) {
+        Map<Integer, Long> pay = new LinkedHashMap<>();
+        Map<Specialty, Long> unitsBySpecialty = new LinkedHashMap<>();
+        for (WorkerOutput worker : workers) {
+            pay.put(worker.citizenId(), 0L);
+            unitsBySpecialty.merge(worker.specialty(), worker.units(), Long::sum);
+        }
+
+        // 1. Base value produced by each specialty, and in total.
+        Map<Specialty, Long> baseValueBySpecialty = new LinkedHashMap<>();
+        long totalBaseValue = 0;
+        for (var entry : productionsBySpecialty(naturalResources, unitsBySpecialty).entrySet()) {
+            long value = 0;
+            for (Map.Entry<ResourceLocation, Long> production : entry.getValue().entrySet()) {
+                value = Math.addExact(value, Math.multiplyExact(production.getValue(), ValueRules.baseValue(production.getKey())));
+            }
+            baseValueBySpecialty.put(entry.getKey(), value);
+            totalBaseValue = Math.addExact(totalBaseValue, value);
+        }
+
+        // 2. The domestic price, applied once to the total.
+        long dayPay = PriceRules.domesticValue(totalBaseValue);
+
+        // 3. Split between specialties, then between workers.
+        split(dayPay, baseValueBySpecialty).forEach((specialty, specialtyPay) -> {
+            Map<Integer, Long> unitsByWorker = new LinkedHashMap<>();
+            for (WorkerOutput worker : workers) {
+                if (worker.specialty() == specialty) {
+                    unitsByWorker.merge(worker.citizenId(), worker.units(), Long::sum);
+                }
+            }
+            split(specialtyPay, unitsByWorker).forEach((citizenId, amount) -> pay.merge(citizenId, amount, Long::sum));
+        });
+        return pay;
+    }
+
+    /** Raises every producer's pay to at least the minimum daily income (config: salaries.minProducerIncome). */
+    public static Map<Integer, Long> withMinimumIncome(Map<Integer, Long> productionPay) {
+        long minimum = Config.MIN_PRODUCER_INCOME.get();
+        Map<Integer, Long> result = new LinkedHashMap<>();
+        productionPay.forEach((citizenId, pay) -> result.put(citizenId, Math.max(pay, minimum)));
+        return result;
+    }
+
+    /**
+     * What each specialty produces per day: its units split over the village's natural resources of that
+     * specialty, in proportion to their abundance. Specialties without land resources produce nothing.
+     */
+    public static Map<Specialty, Map<ResourceLocation, Long>> productionsBySpecialty(
+            Map<ResourceLocation, Long> naturalResources, Map<Specialty, Long> unitsBySpecialty) {
+        Map<Specialty, Map<ResourceLocation, Long>> groups = SpecialtyRules.groupBySpecialty(naturalResources);
+        Map<Specialty, Map<ResourceLocation, Long>> result = new LinkedHashMap<>();
+        unitsBySpecialty.forEach((specialty, units) -> {
+            Map<ResourceLocation, Long> resources = groups.get(specialty);
+            if (resources != null && !resources.isEmpty()) {
+                result.put(specialty, split(units, resources));
+            }
+        });
+        return result;
     }
 
     private static Map<ResourceLocation, Double> readTierMultipliers() {
@@ -130,33 +198,35 @@ public final class ProductionRules {
     }
 
     /**
-     * Splits {@code total} between the resources in proportion to their weight, in whole numbers,
-     * with the "largest remainder" method: everyone first gets the rounded-down share, then the units
-     * left over go one by one to the resources that lost the most in the rounding.
-     * The result always adds up to exactly {@code total}.
+     * Splits {@code total} between the keys in proportion to their weight, in whole numbers, with the
+     * "largest remainder" method: everyone first gets the rounded-down share, then the units left over go
+     * one by one to the keys that lost the most in the rounding. The result always adds up to exactly
+     * {@code total}. Used to split units between resources and money between workers.
      *
      * Example: 16 split between weights 1, 1, 1 gives 5, 5, 5 (15), then the last unit goes to the first: 6, 5, 5.
+     *
+     * @throws ArithmeticException if the amounts are too large to be represented
      */
-    static Map<ResourceLocation, Long> split(long total, Map<ResourceLocation, Long> weights) {
+    static <K> Map<K, Long> split(long total, Map<K, Long> weights) {
         long weightSum = weights.values().stream().mapToLong(Long::longValue).sum();
-        Map<ResourceLocation, Long> result = new LinkedHashMap<>();
+        Map<K, Long> result = new LinkedHashMap<>();
         if (weightSum <= 0 || total <= 0) {
             return result;
         }
 
-        Map<ResourceLocation, Long> remainders = new LinkedHashMap<>();
+        Map<K, Long> remainders = new LinkedHashMap<>();
         long given = 0;
-        for (Map.Entry<ResourceLocation, Long> entry : weights.entrySet()) {
-            long exact = total * entry.getValue(); // the share is exact / weightSum
+        for (Map.Entry<K, Long> entry : weights.entrySet()) {
+            long exact = Math.multiplyExact(total, entry.getValue()); // the share is exact / weightSum
             long share = exact / weightSum;
             result.put(entry.getKey(), share);
             remainders.put(entry.getKey(), exact % weightSum);
             given += share;
         }
 
-        long leftOver = total - given; // always smaller than the number of resources
-        List<ResourceLocation> byRemainder = new ArrayList<>(remainders.keySet());
-        // Stable sort: on equal remainders, the input order (most abundant first) wins.
+        long leftOver = total - given; // always smaller than the number of keys
+        List<K> byRemainder = new ArrayList<>(remainders.keySet());
+        // Stable sort: on equal remainders, the input order wins.
         byRemainder.sort(Comparator.comparing(remainders::get, Comparator.reverseOrder()));
         for (int i = 0; i < leftOver; i++) {
             result.merge(byRemainder.get(i), 1L, Long::sum);

@@ -9,6 +9,6 @@ import net.minecraft.resources.ResourceLocation;
  * @param foodFactor 0 (starving) to 1 (well fed)
  * @param units      units produced per day: unitsPerWorkerPerDay x toolFactor x foodFactor, rounded down
  */
-public record WorkerOutput(String citizenName, ResourceLocation job, Specialty specialty,
+public record WorkerOutput(int citizenId, String citizenName, ResourceLocation job, Specialty specialty,
                            double toolFactor, double foodFactor, long units) {
 }

@@ -65,7 +65,7 @@ public final class DailyEconomy {
                 economy.recordDay(gdp, taxes);
                 totalGdp += gdp;
 
-                List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony);
+                List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony, economy);
                 for (int day = 0; day < days; day++) {
                     SalaryRules.payDay(economy, citizens);
                 }

@@ -22,16 +22,22 @@ public final class SalaryRules {
      * What the pay day needs to know about one citizen (filled from MineColonies by VillageService,
      * or by hand in the tests).
      *
-     * @param salary  daily salary (0 for citizens without a job and children)
-     * @param hasHome whether the citizen has a home, and so pays rent
-     * @param adult   children earn nothing and pay nothing
+     * @param salary   daily pay: the job's salary, or for a producer the value of its production at the domestic
+     *                 price (step 9). 0 for citizens without a job and children
+     * @param producer whether the pay is for production (the treasury buying the goods) rather than a salary
+     * @param hasHome  whether the citizen has a home, and so pays rent
+     * @param adult    children earn nothing and pay nothing
      */
-    public record CitizenPay(int citizenId, String name, ResourceLocation job, long salary, boolean hasHome,
-                             boolean adult) {
+    public record CitizenPay(int citizenId, String name, ResourceLocation job, long salary, boolean producer,
+                             boolean hasHome, boolean adult) {
     }
 
-    /** What happened on one pay day. */
-    public record Day(long salariesDue, long salariesPaid, long rent, long food, long spending, long inherited) {
+    /**
+     * What happened on one pay day. {@code salariesPaid} includes {@code productionPurchases}, the part paid to
+     * producers for their goods.
+     */
+    public record Day(long salariesDue, long salariesPaid, long productionPurchases, long rent, long food,
+                      long spending, long inherited) {
         public long householdPayments() {
             return rent + food + spending;
         }
@@ -91,8 +97,12 @@ public final class SalaryRules {
             paid += pay[i];
         }
         village.withdraw(paid); // paid <= available <= treasury, so this always succeeds
+        long productionPurchases = 0;
         for (int i = 0; i < citizens.size(); i++) {
             village.addToWallet(citizens.get(i).citizenId(), pay[i]);
+            if (citizens.get(i).producer()) {
+                productionPurchases += pay[i];
+            }
         }
 
         // 3. Each adult pays rent (if housed) and food, then spends part of what is left. All back to the treasury.
@@ -113,8 +123,8 @@ public final class SalaryRules {
         }
         village.deposit(rent + food + spending);
 
-        Day day = new Day(due, paid, rent, food, spending, inherited);
-        village.recordSalaries(paid, due - paid, day.householdPayments());
+        Day day = new Day(due, paid, productionPurchases, rent, food, spending, inherited);
+        village.recordSalaries(paid, due - paid, day.householdPayments(), productionPurchases);
         return day;
     }
 

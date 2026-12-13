@@ -133,6 +133,31 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Prices (phase 2, step 9) ---
+
+    static {
+        BUILDER.comment("Prices, as a percentage of the resource's base value (values.baseValues). The treasury buys",
+                "its producers' goods at the domestic price and sells to other villages at the export price:",
+                "the difference is the treasury's margin.").push("prices");
+    }
+
+    public static final ModConfigSpec.IntValue DOMESTIC_PRICE_PERCENT = BUILDER
+            .comment("Price at which the treasury buys its own producers' goods (rounded down).")
+            .defineInRange("domesticPricePercent", 80, 1, 1000);
+
+    public static final ModConfigSpec.IntValue MIN_DOMESTIC_PRICE_PERCENT = BUILDER
+            .comment("The domestic price never goes below this (rounded up), and never below 1 for a resource",
+                    "that has a value.")
+            .defineInRange("minDomesticPricePercent", 50, 0, 1000);
+
+    public static final ModConfigSpec.IntValue EXPORT_PRICE_PERCENT = BUILDER
+            .comment("Price at which the village sells to other villages (rounded down). Never below the domestic price.")
+            .defineInRange("exportPricePercent", 120, 1, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     // --- Salaries (phase 2, step 8) ---
 
     static {
@@ -147,6 +172,11 @@ public class Config {
                     List.of("minecolonies:lumberjack=10", "minecolonies:fisherman=10", "minecolonies:quarrier=12",
                             "minecolonies:miner=14", "minecolonies:builder=14"),
                     () -> "", Config::isJobAmount);
+
+    public static final ModConfigSpec.LongValue MIN_PRODUCER_INCOME = BUILDER
+            .comment("Minimum daily income of a producer (lumberjack, miner...), who is otherwise paid for its",
+                    "production. Also paid to a producer who produced nothing (no tool, starving).")
+            .defineInRange("minProducerIncome", 8L, 0L, 1_000_000L);
 
     public static final ModConfigSpec.LongValue DEFAULT_SALARY = BUILDER
             .comment("Base daily salary of a job that is not listed in jobSalaries.")

@@ -48,6 +48,8 @@ public class VillageEconomy {
     private long lastDaySalariesUnpaid;
     /** Rent, food and spending paid back to the treasury by the citizens on the last processed day. */
     private long lastDayHouseholdPayments;
+    /** Part of the salaries paid to producers for their goods, at the domestic price (step 9). */
+    private long lastDayProductionPurchases;
 
     VillageEconomy(VillageId id, String name, Runnable onChange) {
         this.id = id;
@@ -232,10 +234,15 @@ public class VillageEconomy {
         return lastDayHouseholdPayments;
     }
 
-    void recordSalaries(long paid, long unpaid, long householdPayments) {
+    public long getLastDayProductionPurchases() {
+        return lastDayProductionPurchases;
+    }
+
+    void recordSalaries(long paid, long unpaid, long householdPayments, long productionPurchases) {
         lastDaySalariesPaid = paid;
         lastDaySalariesUnpaid = unpaid;
         lastDayHouseholdPayments = householdPayments;
+        lastDayProductionPurchases = productionPurchases;
         onChange.run();
     }
 
@@ -350,6 +357,7 @@ public class VillageEconomy {
         tag.putLong("lastDaySalariesPaid", lastDaySalariesPaid);
         tag.putLong("lastDaySalariesUnpaid", lastDaySalariesUnpaid);
         tag.putLong("lastDayHouseholdPayments", lastDayHouseholdPayments);
+        tag.putLong("lastDayProductionPurchases", lastDayProductionPurchases);
         return tag;
     }
 
@@ -386,6 +394,7 @@ public class VillageEconomy {
         economy.lastDaySalariesPaid = tag.getLong("lastDaySalariesPaid");
         economy.lastDaySalariesUnpaid = tag.getLong("lastDaySalariesUnpaid");
         economy.lastDayHouseholdPayments = tag.getLong("lastDayHouseholdPayments");
+        economy.lastDayProductionPurchases = tag.getLong("lastDayProductionPurchases");
         return economy;
     }
 

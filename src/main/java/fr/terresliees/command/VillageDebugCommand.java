@@ -21,6 +21,7 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.DailyEconomy;
 import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.PriceRules;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.SalaryRules;
 import fr.terresliees.economy.Specialty;
@@ -59,7 +60,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * /terresliees runday   runs one day of economy for every village now
  * /terresliees value &lt;item&gt;   base value of an item and the config entry it comes from
- * /terresliees trade &lt;sellerId&gt; &lt;buyerId&gt; &lt;item&gt; &lt;amount&gt; &lt;unitPrice&gt;   trade between two villages
+ * /terresliees trade &lt;sellerId&gt; &lt;buyerId&gt; &lt;item&gt; &lt;amount&gt; [unitPrice]   trade between two villages
+ *                                          (default price: the export price)
  * /terresliees testvillage create [name] | list | remove &lt;id&gt;   fictitious villages with no colony,
  *                                          to test trades (negative ids, no production)
  * </pre>
@@ -126,8 +128,9 @@ public final class VillageDebugCommand {
                                 .then(Commands.argument("buyer", IntegerArgumentType.integer())
                                         .then(Commands.argument("item", ItemArgument.item(buildContext))
                                                 .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                        .executes(ctx -> trade(ctx, false))
                                                         .then(Commands.argument("unitPrice", LongArgumentType.longArg(0))
-                                                                .executes(VillageDebugCommand::trade)))))))
+                                                                .executes(ctx -> trade(ctx, true))))))))
                 .then(Commands.literal("village")
                         .then(addActions(Commands.literal("here"), VillageDebugCommand::villageHere, buildContext))
                         .then(addActions(Commands.argument("villageId", IntegerArgumentType.integer()),
@@ -239,7 +242,8 @@ public final class VillageDebugCommand {
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
-        lines.add("Salaires du dernier jour : " + economy.getLastDaySalariesPaid() + " payés, "
+        lines.add("Salaires du dernier jour : " + economy.getLastDaySalariesPaid() + " payés (dont "
+                + economy.getLastDayProductionPurchases() + " d'achats de production), "
                 + economy.getLastDaySalariesUnpaid() + " impayés ; dépenses des villageois : "
                 + economy.getLastDayHouseholdPayments() + " ; épargne totale : " + economy.getTotalSavings());
         lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
@@ -298,12 +302,13 @@ public final class VillageDebugCommand {
         Target target = resolver.resolve(context);
         IColony colony = requireColony(target);
         VillageEconomy economy = target.economy();
-        List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony);
+        List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony, economy);
         List<String> lines = new ArrayList<>();
         lines.add("=== Habitants de " + economy.getName() + " : " + citizens.size() + " ===");
         for (SalaryRules.CitizenPay citizen : citizens) {
             String job = citizen.job() == null ? "sans emploi" : citizen.job().getPath();
-            lines.add("  - " + citizen.name() + " (" + (citizen.adult() ? job : "enfant") + ") : salaire "
+            String pay = citizen.producer() ? "payé à la production " : "salaire ";
+            lines.add("  - " + citizen.name() + " (" + (citizen.adult() ? job : "enfant") + ") : " + pay
                     + citizen.salary() + ", " + (citizen.hasHome() ? "logé" : "sans logement")
                     + ", épargne " + economy.getWallet(citizen.citizenId()));
         }
@@ -381,14 +386,17 @@ public final class VillageDebugCommand {
         return reply(context, "Spécialité : " + specialty.name());
     }
 
-    /** Trade between two colonies of the current dimension, at a price given by hand (debug). */
-    private static int trade(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    /**
+     * Trade between two villages of the current dimension (debug), at a price given by hand or,
+     * without a price, at the export price.
+     */
+    private static int trade(CommandContext<CommandSourceStack> context, boolean priceGiven) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         VillageEconomy seller = villageByNumber(level, IntegerArgumentType.getInteger(context, "seller")).economy();
         VillageEconomy buyer = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
         ResourceLocation resource = itemId(context);
         long amount = LongArgumentType.getLong(context, "amount");
-        long unitPrice = LongArgumentType.getLong(context, "unitPrice");
+        long unitPrice = priceGiven ? LongArgumentType.getLong(context, "unitPrice") : PriceRules.exportPrice(resource);
 
         VillageTrade.Result result = VillageTrade.trade(seller, buyer, resource, amount, unitPrice);
         if (result != VillageTrade.Result.SUCCESS) {
@@ -443,7 +451,9 @@ public final class VillageDebugCommand {
         ResourceLocation resource = itemId(context);
         ValueRules.Value value = ValueRules.describeValue(resource);
         context.getSource().sendSuccess(() -> Component.literal(
-                "Valeur de base de " + resource + " : " + value.value() + " (" + value.source() + ")"), false);
+                "Valeur de base de " + resource + " : " + value.value() + " (" + value.source() + ")"
+                        + "\n  prix intérieur : " + PriceRules.domesticPrice(resource)
+                        + ", prix d'export : " + PriceRules.exportPrice(resource)), false);
         return (int) Math.min(value.value(), Integer.MAX_VALUE);
     }
 

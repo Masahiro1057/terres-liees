@@ -216,9 +216,9 @@ public final class EconomyGameTests {
         VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
         long before = SalaryRules.totalMoney(village);
         List<SalaryRules.CitizenPay> citizens = List.of(
-                new SalaryRules.CitizenPay(1, "A", null, 10, true, true),
-                new SalaryRules.CitizenPay(2, "B", null, 20, false, true),
-                new SalaryRules.CitizenPay(3, "Enfant", null, 0, true, false));
+                new SalaryRules.CitizenPay(1, "A", null, 10, false, true, true),
+                new SalaryRules.CitizenPay(2, "B", null, 20, false, false, true),
+                new SalaryRules.CitizenPay(3, "Enfant", null, 0, false, true, false));
 
         SalaryRules.Day day = SalaryRules.payDay(village, citizens);
         // A: 10 - rent 3 - food 4 = 3, spends 50% -> 1, saves 2. B (no home): 20 - food 4 = 16, spends 8, saves 8.
@@ -240,8 +240,8 @@ public final class EconomyGameTests {
         VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village pauvre");
         village.withdraw(village.getTreasury() - 15); // 15 left for 30 of salaries: everyone gets 50%
         List<SalaryRules.CitizenPay> citizens = List.of(
-                new SalaryRules.CitizenPay(1, "A", null, 10, false, true),
-                new SalaryRules.CitizenPay(2, "B", null, 20, false, true));
+                new SalaryRules.CitizenPay(1, "A", null, 10, false, false, true),
+                new SalaryRules.CitizenPay(2, "B", null, 20, false, false, true));
         long before = SalaryRules.totalMoney(village);
 
         SalaryRules.Day day = SalaryRules.payDay(village, citizens);
@@ -269,6 +269,110 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    // --- Prices and production pay (step 9) ---
+
+    @GameTest(template = EMPTY)
+    public static void domesticAndExportPrices(GameTestHelper helper) {
+        // Defaults: domestic 80% (floor 50%, at least 1), export 120%.
+        check(helper, 6L, PriceRules.domesticPrice(IRON_ORE), "iron: 80% of 8 = 6.4");
+        check(helper, 9L, PriceRules.exportPrice(IRON_ORE), "iron: 120% of 8 = 9.6");
+        check(helper, 40L, PriceRules.domesticPrice(id(Items.DIAMOND_ORE)), "diamond domestic");
+        check(helper, 60L, PriceRules.exportPrice(id(Items.DIAMOND_ORE)), "diamond export");
+        check(helper, 1L, PriceRules.domesticPrice(OAK_LOG), "log: 80% of 2 = 1.6");
+        check(helper, 2L, PriceRules.exportPrice(OAK_LOG), "log: 120% of 2 = 2.4");
+        check(helper, 1L, PriceRules.domesticPrice(id(Items.STICK)), "never below the floor (50% of 1, rounded up)");
+        check(helper, 1L, PriceRules.exportPrice(id(Items.STICK)), "export never below domestic");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void producersArePaidForTheirProduction(GameTestHelper helper) {
+        Map<ResourceLocation, Long> natural = new LinkedHashMap<>();
+        natural.put(OAK_LOG, 100L);
+        natural.put(BIRCH_LOG, 50L);
+        natural.put(IRON_ORE, 30L);
+        ResourceLocation lumberjack = ResourceLocation.parse("minecolonies:lumberjack");
+        ResourceLocation miner = ResourceLocation.parse("minecolonies:miner");
+        List<WorkerOutput> workers = List.of(
+                new WorkerOutput(1, "A", lumberjack, Specialty.WOOD, 1.25, 1.0, 16),
+                new WorkerOutput(2, "B", lumberjack, Specialty.WOOD, 1.0, 0.5, 8),
+                new WorkerOutput(3, "C", miner, Specialty.ORE, 1.0, 1.0, 10),
+                new WorkerOutput(4, "D", miner, Specialty.ORE, 0.0, 1.0, 0));
+
+        Map<Integer, Long> pay = ProductionRules.productionPay(workers, natural);
+        // Base value: wood 24 logs x 2 = 48, ore 10 iron ore x 8 = 80, total 128. Domestic price on the total:
+        // 80% of 128 = 102 (item by item it would only be 24 + 60 = 84). Split 48:80 -> wood 38, ore 64,
+        // then wood 16:8 -> A 25, B 13 (largest remainder). D has no tool: 0 before the minimum.
+        check(helper, 25L, pay.get(1), "lumberjack A");
+        check(helper, 13L, pay.get(2), "lumberjack B");
+        check(helper, 64L, pay.get(3), "miner C");
+        check(helper, 0L, pay.get(4), "miner D without tool");
+        check(helper, 102L, pay.values().stream().mapToLong(Long::longValue).sum(), "nothing lost to rounding");
+        check(helper, 8L, ProductionRules.withMinimumIncome(pay).get(4), "minimum income for D");
+        check(helper, 64L, ProductionRules.withMinimumIncome(pay).get(3), "minimum does not lower C");
+
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        long before = SalaryRules.totalMoney(village);
+        SalaryRules.Day day = SalaryRules.payDay(village, List.of(
+                new SalaryRules.CitizenPay(3, "C", miner, 60, true, false, true),
+                new SalaryRules.CitizenPay(5, "Constructeur", null, 14, false, false, true)));
+        check(helper, 74L, day.salariesPaid(), "pay and salary");
+        check(helper, 60L, day.productionPurchases(), "production bought from the producer");
+        check(helper, 60L, village.getLastDayProductionPurchases(), "recorded");
+        check(helper, before, SalaryRules.totalMoney(village), "money is conserved");
+        helper.succeed();
+    }
+
+    /**
+     * Daily pay of typical producers with the default config, one producer per village, to check the balance.
+     * The table is written to the log (search for "Producer pay").
+     */
+    @GameTest(template = EMPTY)
+    public static void producerPayExamples(GameTestHelper helper) {
+        ResourceLocation coal = id(Items.COAL_ORE);
+        ResourceLocation copper = id(Items.COPPER_ORE);
+        ResourceLocation sand = id(Items.SAND);
+        Map<ResourceLocation, Long> forest = Map.of(OAK_LOG, 1000L);
+        Map<ResourceLocation, Long> coast = Map.of(COD, 1000L);
+        Map<ResourceLocation, Long> mountain = new LinkedHashMap<>();
+        mountain.put(coal, 500L);
+        mountain.put(IRON_ORE, 300L);
+        mountain.put(copper, 200L);
+        Map<ResourceLocation, Long> beach = Map.of(sand, 1000L);
+
+        double iron = 1.25;
+        double stone = 1.0;
+        double rod = 1.0;
+        double wellFed = 1.0;
+        long rentAndFood = Config.RENT_PER_DAY.get() + Config.FOOD_PER_DAY.get();
+
+        record Example(String name, Map<ResourceLocation, Long> land, Specialty specialty, double tool, double food,
+                       long expectedPay) {
+        }
+        List<Example> examples = List.of(
+                new Example("Bucheron, hache en fer, bien nourri", forest, Specialty.WOOD, iron, wellFed, 32),
+                new Example("Bucheron, hache en pierre, bien nourri", forest, Specialty.WOOD, stone, wellFed, 25),
+                new Example("Bucheron, hache en fer, affame a moitie", forest, Specialty.WOOD, iron, ProductionRules.foodFactor(5), 16),
+                new Example("Pecheur, canne a peche, bien nourri", coast, Specialty.FISHING, rod, wellFed, 38),
+                new Example("Mineur, pioche en fer, bien nourri", mountain, Specialty.ORE, iron, wellFed, 83),
+                new Example("Mineur, pioche en pierre, bien nourri", mountain, Specialty.ORE, stone, wellFed, 67),
+                new Example("Carrier, pioche en fer, bien nourri", beach, Specialty.CONSTRUCTION, iron, wellFed, 16),
+                new Example("Producteur sans outil", forest, Specialty.WOOD, 0.0, wellFed, 8));
+
+        StringBuilder table = new StringBuilder("Producer pay with the default config (rent + food = " + rentAndFood + "/day):");
+        for (Example example : examples) {
+            long units = ProductionRules.workerUnits(example.tool(), example.food());
+            WorkerOutput worker = new WorkerOutput(1, example.name(), ResourceLocation.parse("minecolonies:test"),
+                    example.specialty(), example.tool(), example.food(), units);
+            long pay = ProductionRules.withMinimumIncome(ProductionRules.productionPay(List.of(worker), example.land())).get(1);
+            table.append(String.format("%n  %-42s %3d unites/jour -> paie %3d, reste %3d apres loyer et nourriture",
+                    example.name(), units, pay, pay - rentAndFood));
+            check(helper, example.expectedPay(), pay, example.name());
+        }
+        TerresLiees.LOGGER.info(table.toString());
+        helper.succeed();
+    }
+
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
@@ -283,7 +387,7 @@ public final class EconomyGameTests {
         village.setNaturalResources(Map.of(OAK_LOG, 500L));
         village.recordDay(32, 1);
         village.addToWallet(7, 42);
-        village.recordSalaries(30, 5, 20);
+        village.recordSalaries(30, 5, 20, 12);
         data.setLastProcessedDay(12);
 
         var registries = helper.getLevel().registryAccess();
@@ -308,6 +412,7 @@ public final class EconomyGameTests {
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");
         check(helper, 20L, copy.getLastDayHouseholdPayments(), "household payments");
+        check(helper, 12L, copy.getLastDayProductionPurchases(), "production purchases");
         helper.succeed();
     }
 

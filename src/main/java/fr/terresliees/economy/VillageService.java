@@ -111,21 +111,35 @@ public final class VillageService {
             }
             double toolFactor = ProductionRules.toolFactor(inventoryOf(citizen), jobTools.get(jobId));
             double foodFactor = ProductionRules.foodFactor(citizen.getSaturation());
-            workers.add(new WorkerOutput(citizen.getName(), jobId, specialty, toolFactor, foodFactor,
+            workers.add(new WorkerOutput(citizen.getId(), citizen.getName(), jobId, specialty, toolFactor, foodFactor,
                     ProductionRules.workerUnits(toolFactor, foodFactor)));
         }
         return workers;
     }
 
-    /** What the pay day needs to know about each citizen of the colony (phase 2, step 8). */
-    public static List<SalaryRules.CitizenPay> citizenPays(IColony colony) {
+    /**
+     * What the pay day needs to know about each citizen of the colony (phase 2, steps 8 and 9):
+     * producers are paid for their production at the domestic price (at least the minimum producer income),
+     * other workers get their job's salary.
+     */
+    public static List<SalaryRules.CitizenPay> citizenPays(IColony colony, VillageEconomy economy) {
+        Map<Integer, Long> productionPay = ProductionRules.withMinimumIncome(
+                ProductionRules.productionPay(workerOutputs(colony), economy.getNaturalResources()));
         List<SalaryRules.CitizenPay> result = new ArrayList<>();
         for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
             boolean adult = !citizen.isChild();
             IJob<?> job = citizen.getJob();
             ResourceLocation jobId = job == null ? null : job.getJobRegistryEntry().getKey();
-            long salary = adult ? SalaryRules.salary(SalaryRules.baseSalary(jobId), bestSkillLevel(citizen)) : 0;
-            result.add(new SalaryRules.CitizenPay(citizen.getId(), citizen.getName(), jobId, salary,
+            boolean producer = adult && productionPay.containsKey(citizen.getId());
+            long pay;
+            if (!adult) {
+                pay = 0;
+            } else if (producer) {
+                pay = productionPay.get(citizen.getId());
+            } else {
+                pay = SalaryRules.salary(SalaryRules.baseSalary(jobId), bestSkillLevel(citizen));
+            }
+            result.add(new SalaryRules.CitizenPay(citizen.getId(), citizen.getName(), jobId, pay, producer,
                     citizen.getHomeBuilding() != null, adult));
         }
         return result;
