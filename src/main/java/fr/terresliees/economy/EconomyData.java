@@ -1,0 +1,100 @@
+package fr.terresliees.economy;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import fr.terresliees.TerresLiees;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/**
+ * Holds the economy of every village, saved with the world in data/terresliees_economy.dat.
+ * It is attached to the overworld, which is always loaded, so villages of every dimension live in one place.
+ *
+ * Usage (server side only): {@code EconomyData.get(server).getOrCreate(villageId)}.
+ */
+public class EconomyData extends SavedData {
+    private static final String FILE_NAME = TerresLiees.MODID + "_economy";
+    /** Version of the save format. Increase it, and convert old data in load(), when the format changes. */
+    private static final int DATA_VERSION = 1;
+
+    private static final SavedData.Factory<EconomyData> FACTORY =
+            new SavedData.Factory<>(EconomyData::new, EconomyData::load, null);
+
+    private final Map<VillageId, VillageEconomy> villages = new LinkedHashMap<>();
+    private final RandomSource random = RandomSource.create();
+
+    public static EconomyData get(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
+    }
+
+    public Optional<VillageEconomy> get(VillageId id) {
+        return Optional.ofNullable(villages.get(id));
+    }
+
+    /** Returns the economy of the village, creating an empty one (with a random name) if it does not exist yet. */
+    public VillageEconomy getOrCreate(VillageId id) {
+        VillageEconomy economy = villages.get(id);
+        if (economy == null) {
+            economy = new VillageEconomy(id, VillageNames.pick(random, usedNames()), this::setDirty);
+            villages.put(id, economy);
+            setDirty();
+        }
+        return economy;
+    }
+
+    /** Forgets a village, for example when its colony is deleted. */
+    public void remove(VillageId id) {
+        if (villages.remove(id) != null) {
+            setDirty();
+        }
+    }
+
+    /** Read-only view of all villages. */
+    public Collection<VillageEconomy> getAll() {
+        return Collections.unmodifiableCollection(villages.values());
+    }
+
+    private Set<String> usedNames() {
+        return villages.values().stream().map(VillageEconomy::getName).collect(Collectors.toSet());
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("dataVersion", DATA_VERSION);
+        ListTag list = new ListTag();
+        villages.values().forEach(economy -> list.add(economy.save()));
+        tag.put("villages", list);
+        return tag;
+    }
+
+    private static EconomyData load(CompoundTag tag, HolderLookup.Provider registries) {
+        EconomyData data = new EconomyData();
+        int version = tag.getInt("dataVersion");
+        if (version > DATA_VERSION) {
+            TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "
+                    + "some information may be lost", version);
+        }
+        for (Tag element : tag.getList("villages", Tag.TAG_COMPOUND)) {
+            VillageEconomy economy = VillageEconomy.load((CompoundTag) element, data::setDirty);
+            data.villages.put(economy.getId(), economy);
+        }
+        // Villages saved before names existed get one now (setName marks the data to be saved).
+        for (VillageEconomy economy : data.villages.values()) {
+            if (economy.getName().isBlank()) {
+                economy.setName(VillageNames.pick(data.random, data.usedNames()));
+            }
+        }
+        return data;
+    }
+}
