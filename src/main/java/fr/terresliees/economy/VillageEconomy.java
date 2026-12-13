@@ -135,6 +135,21 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    /**
+     * Adds what the village produced over the given number of days to its stocks (phase 2, step 5).
+     * This is the only way stocks grow outside of debug commands: a village only has, and so can only
+     * sell, what it really produced. Returns the total number of units produced.
+     */
+    public long applyProduction(int days) {
+        long total = 0;
+        for (Production production : productions) {
+            long amount = production.amountPerDay() * days;
+            addStock(production.resource(), amount);
+            total += amount;
+        }
+        return total;
+    }
+
     // --- Specialty ---
 
     public Specialty getSpecialty() {

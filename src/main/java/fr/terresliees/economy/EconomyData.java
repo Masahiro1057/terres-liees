@@ -33,6 +33,8 @@ public class EconomyData extends SavedData {
 
     private final Map<VillageId, VillageEconomy> villages = new LinkedHashMap<>();
     private final RandomSource random = RandomSource.create();
+    /** Last Minecraft day whose production was counted, or -1 before the first day. See DailyEconomy. */
+    private long lastProcessedDay = -1;
 
     public static EconomyData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
@@ -65,6 +67,15 @@ public class EconomyData extends SavedData {
         return Collections.unmodifiableCollection(villages.values());
     }
 
+    public long getLastProcessedDay() {
+        return lastProcessedDay;
+    }
+
+    public void setLastProcessedDay(long day) {
+        lastProcessedDay = day;
+        setDirty();
+    }
+
     private Set<String> usedNames() {
         return villages.values().stream().map(VillageEconomy::getName).collect(Collectors.toSet());
     }
@@ -72,6 +83,7 @@ public class EconomyData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("dataVersion", DATA_VERSION);
+        tag.putLong("lastProcessedDay", lastProcessedDay);
         ListTag list = new ListTag();
         villages.values().forEach(economy -> list.add(economy.save()));
         tag.put("villages", list);
@@ -80,6 +92,9 @@ public class EconomyData extends SavedData {
 
     private static EconomyData load(CompoundTag tag, HolderLookup.Provider registries) {
         EconomyData data = new EconomyData();
+        if (tag.contains("lastProcessedDay")) {
+            data.lastProcessedDay = tag.getLong("lastProcessedDay");
+        }
         int version = tag.getInt("dataVersion");
         if (version > DATA_VERSION) {
             TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "

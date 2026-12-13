@@ -18,6 +18,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 
 import fr.terresliees.TerresLiees;
+import fr.terresliees.economy.DailyEconomy;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.Specialty;
 import fr.terresliees.economy.SpecialtyRules;
@@ -46,8 +47,11 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /terresliees village &lt;colonyId&gt; &lt;action&gt;  a colony of the current dimension, by id
  *
  * actions: info | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
- *        | production add &lt;item&gt; &lt;amountPerDay&gt; | production clear | level &lt;1-3&gt; | specialty &lt;name&gt;
+ *        | level &lt;1-3&gt; | specialty &lt;name&gt;
+ *
+ * /terresliees runday   runs one day of economy for every village now
  * </pre>
+ * Productions are not editable: they are computed from the colony's workers (step 5).
  */
 @EventBusSubscriber(modid = TerresLiees.MODID)
 public final class VillageDebugCommand {
@@ -89,6 +93,8 @@ public final class VillageDebugCommand {
         CommandBuildContext buildContext = event.getBuildContext();
         event.getDispatcher().register(Commands.literal(TerresLiees.MODID)
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.literal("runday")
+                        .executes(VillageDebugCommand::runDay))
                 .then(Commands.literal("village")
                         .then(addActions(Commands.literal("here"), VillageDebugCommand::villageHere, buildContext))
                         .then(addActions(Commands.argument("colonyId", IntegerArgumentType.integer(1)),
@@ -118,12 +124,6 @@ public final class VillageDebugCommand {
                         .then(Commands.literal("remove").then(Commands.argument("item", ItemArgument.item(buildContext))
                                 .then(Commands.argument("amount", LongArgumentType.longArg(1))
                                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::removeStock))))))
-                .then(Commands.literal("production")
-                        .then(Commands.literal("add").then(Commands.argument("item", ItemArgument.item(buildContext))
-                                .then(Commands.argument("amountPerDay", LongArgumentType.longArg(1))
-                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::addProduction)))))
-                        .then(Commands.literal("clear")
-                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProductions))))
                 .then(Commands.literal("level")
                         .then(Commands.argument("level",
                                         IntegerArgumentType.integer(SpecialtyRules.MIN_LEVEL, SpecialtyRules.MAX_LEVEL))
@@ -250,22 +250,6 @@ public final class VillageDebugCommand {
         return reply(context, "Stock de " + resource + " : " + economy.getStock(resource));
     }
 
-    private static int addProduction(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
-        ResourceLocation resource = itemId(context);
-        long amountPerDay = LongArgumentType.getLong(context, "amountPerDay");
-        // Replace any existing production of the same resource instead of listing it twice.
-        List<Production> productions = new ArrayList<>(economy.getProductions());
-        productions.removeIf(p -> p.resource().equals(resource));
-        productions.add(new Production(resource, amountPerDay));
-        economy.setProductions(productions);
-        return reply(context, "Production : " + resource + " : " + amountPerDay + " / jour");
-    }
-
-    private static int clearProductions(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
-        economy.setProductions(List.of());
-        return reply(context, "Productions vidées.");
-    }
-
     private static int setLevel(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setSpecialtyLevel(IntegerArgumentType.getInteger(context, "level"));
         return reply(context, "Niveau : " + economy.getSpecialtyLevel()
@@ -283,6 +267,11 @@ public final class VillageDebugCommand {
         }
         economy.setSpecialty(specialty);
         return reply(context, "Spécialité : " + specialty.name());
+    }
+
+    private static int runDay(CommandContext<CommandSourceStack> context) {
+        DailyEconomy.runDays(context.getSource().getServer(), 1);
+        return reply(context, "Une journée d'économie a été calculée pour tous les villages (détails dans les logs).");
     }
 
     // --- Helpers ---

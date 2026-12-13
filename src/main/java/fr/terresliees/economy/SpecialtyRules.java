@@ -2,6 +2,7 @@ package fr.terresliees.economy;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,33 +33,41 @@ public final class SpecialtyRules {
      * the specialty's weight. Returns NONE if no natural resource belongs to any specialty.
      */
     public static Specialty chooseSpecialty(Map<ResourceLocation, Long> naturalResources) {
-        List<SpecialtyTag> specialtyTags = readSpecialtyTags();
         Map<Specialty, Double> weights = readWeights();
-        Map<Specialty, Double> scores = new EnumMap<>(Specialty.class);
+        Specialty best = Specialty.NONE;
+        double bestScore = 0;
+        for (Map.Entry<Specialty, Map<ResourceLocation, Long>> group : groupBySpecialty(naturalResources).entrySet()) {
+            long total = group.getValue().values().stream().mapToLong(Long::longValue).sum();
+            double score = total * weights.getOrDefault(group.getKey(), 1.0);
+            if (score > bestScore) {
+                best = group.getKey();
+                bestScore = score;
+            }
+        }
+        return best;
+    }
 
+    /**
+     * Sorts natural resources by specialty, using the item tags of the config (specialtyResources).
+     * A resource can belong to several specialties; resources of no specialty are left out.
+     * Within each specialty, the resources keep the order of the input map.
+     */
+    public static Map<Specialty, Map<ResourceLocation, Long>> groupBySpecialty(Map<ResourceLocation, Long> naturalResources) {
+        List<SpecialtyTag> specialtyTags = readSpecialtyTags();
+        Map<Specialty, Map<ResourceLocation, Long>> groups = new EnumMap<>(Specialty.class);
         naturalResources.forEach((resource, abundance) -> {
             Holder<Item> item = BuiltInRegistries.ITEM.getHolder(resource).orElse(null);
             if (item == null) {
                 return; // resource from a mod that has been removed
             }
-            // A resource counts at most once per specialty, even if it is in several of its tags.
             specialtyTags.stream()
                     .filter(entry -> item.is(entry.itemTag()))
                     .map(SpecialtyTag::specialty)
                     .distinct()
-                    .forEach(specialty -> scores.merge(specialty,
-                            abundance * weights.getOrDefault(specialty, 1.0), Double::sum));
+                    .forEach(specialty -> groups.computeIfAbsent(specialty, key -> new LinkedHashMap<>())
+                            .put(resource, abundance));
         });
-
-        Specialty best = Specialty.NONE;
-        double bestScore = 0;
-        for (Map.Entry<Specialty, Double> entry : scores.entrySet()) {
-            if (entry.getValue() > bestScore) {
-                best = entry.getKey();
-                bestScore = entry.getValue();
-            }
-        }
-        return best;
+        return groups;
     }
 
     /** The level a colony of this size deserves: 1, 2 or 3. */

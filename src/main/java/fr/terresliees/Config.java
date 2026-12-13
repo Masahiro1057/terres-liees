@@ -114,7 +114,45 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Production (phase 2, step 5) ---
+
+    static {
+        BUILDER.comment("Daily production of villages: once per Minecraft day, every worker of a producing job",
+                "adds resources to the village stock, taken from the village's natural resources.")
+                .push("production");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> JOB_SPECIALTIES = BUILDER
+            .comment("Which MineColonies jobs produce which specialty's resources, as \"job_id=SPECIALTY\".",
+                    "A worker only produces natural resources of the village that belong to this specialty",
+                    "(see specialties.specialtyResources).")
+            .defineListAllowEmpty("jobSpecialties",
+                    List.of("minecolonies:lumberjack=WOOD", "minecolonies:miner=ORE",
+                            "minecolonies:fisherman=FISHING", "minecolonies:quarrier=CONSTRUCTION"),
+                    () -> "", Config::isJobSpecialty);
+
+    public static final ModConfigSpec.IntValue UNITS_PER_WORKER_PER_DAY = BUILDER
+            .comment("Resources produced by one worker in one Minecraft day.")
+            .defineInRange("unitsPerWorkerPerDay", 16, 0, 10000);
+
+    public static final ModConfigSpec.IntValue MAX_CATCH_UP_DAYS = BUILDER
+            .comment("When several days pass at once (for example /time add), at most this many days of production",
+                    "are counted.")
+            .defineInRange("maxCatchUpDays", 7, 1, 365);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static boolean isJobSpecialty(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        return parts.length == 2 && isResourceLocation(parts[0].trim()) && isSpecialty(parts[1].trim());
+    }
 
     private static String specialtyNames() {
         return Arrays.stream(Specialty.values())
