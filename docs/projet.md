@@ -44,14 +44,18 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 1. ✅ **Renommer le mod** : remplacer `examplemod` par l'identifiant définitif du mod partout (gradle.properties, packages, métadonnées). Déclarer MineColonies comme dépendance dans les métadonnées.
 2. ✅ **Modèle de données d'un village économique** : trésor (nombre), stocks de ressources, liste de productions, spécialité. Sauvegarde dans les données du monde (pas d'entités).
 3. ✅ **Ressources selon le biome** : à la création, le village analyse les biomes et blocs autour de lui et en déduit ses ressources (marche avec n'importe quel mod de biomes).
-4. **Spécialisation** : chaque village a une spécialité de production (bois, minerais, etc.) et des niveaux qui débloquent des échanges :
+4. ✅ **Spécialisation** : chaque village a une spécialité de production (bois, minerais, etc.) et des niveaux qui débloquent des échanges :
    1. ressources brutes ;
    2. objets fabriqués ;
    3. livres enchantés et objets avancés.
+   - Spécialités de départ : bois, minerais, pêche, construction (sable, gravier). Agriculture et élevage plus tard.
+   - Choix automatique : on additionne l'abondance des ressources naturelles de chaque spécialité, multipliée par un coefficient réglable par spécialité (par exemple pêche ×0,25, minerais ×4) ; la spécialité au plus fort total l'emporte.
+   - Niveaux selon le nombre d'habitants, paliers réglables dans la configuration.
 5. ✅ **Production réelle** : un village ne vend que ce qu'il a réellement produit.
-   - Chaque ouvrier d'un métier producteur (bûcheron, mineur, pêcheur, carrier…) produit chaque jour une quantité tirée des ressources naturelles de sa spécialité.
+   - Production selon les ouvriers : une fois par jour, chaque ouvrier d'un métier lié (bûcheron, mineur, pêcheur, carrier…) ajoute aux stocks une quantité réglable, prise parmi les ressources naturelles du village.
    - Outil obligatoire : sans l'outil de son métier dans son inventaire, l'ouvrier ne produit rien. Bonus selon la qualité (bois/or ×0,75, pierre ×1, fer ×1,25, diamant/netherite ×1,5).
    - Nourriture : production proportionnelle à la satiété MineColonies (100 % à partir de 10 sur 20, plancher de 25 %, rien si affamé).
+   - Les quantités doivent rester proches de ce qu'un vrai ouvrier récolte.
 6. **Monnaie virtuelle et trésor** : entre villages, la monnaie est un nombre. Le trésor monte à la vente, baisse à l'achat. Les vraies émeraudes n'apparaissent que dans les échanges avec le joueur.
 7. **PIB et impôts** : PIB = valeur de la production par jour de jeu. Les impôts (petit pourcentage du PIB) donnent un revenu de base. Calcul une fois par jour de jeu.
 8. **Salaires** : chaque villageois touche un salaire du trésor selon son métier et son expérience, paie logement et nourriture, dépense le reste. Calcul une fois par jour de jeu, sans pièces dans l'inventaire.
@@ -81,6 +85,10 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 7. Contrats d'approvisionnement à durée fixe, avec pénalités en cas de rupture.
 8. Journaux et messagers : nouvelles retardées selon la distance, journal quotidien à l'auberge ou au comptoir.
 9. Limites de croissance : freins naturels + plafond configurable (hameau 30, bourg 80, ville 150 habitants).
+10. Autonomie ou commerce :
+    - Un village cherche d'abord à couvrir ses besoins de base (forgeron pour les outils, fermes pour la nourriture).
+    - L'autonomie coûte des ouvriers et des ressources ; acheter à un voisin spécialisé revient souvent moins cher.
+    - Un gouverneur prudent vise l'autonomie, un commerçant mise sur les échanges.
 
 **Critères de fin** : deux villages commercent entre eux par contrat, leurs relations évoluent, des villageois migrent de l'un à l'autre.
 
@@ -113,6 +121,11 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 10. Stratèges : talent aléatoire, bonus plafonné à 20-30 %.
 11. Alliances, médiation par le joueur.
 12. Cérémonies : cortège de deuil, parade de victoire ; simple message si le joueur est absent.
+13. Ressources cachées et prospecteurs :
+    - Le village connaît ses ressources naturelles, mais le joueur ne les voit pas directement. Il les découvre par ce que le village produit et vend, par le journal, ou en achetant l'information à un cartographe ou un explorateur.
+    - Avant de fonder sa colonie, le joueur peut engager contre des émeraudes un prospecteur dans un village voisin pour analyser l'endroit choisi.
+    - Après quelques jours de jeu, rapport plus ou moins précis selon l'expérience du prospecteur ; un bon prospecteur coûte plus cher. Cela crée un premier lien commercial avec ce village.
+    - Option de configuration pour masquer les ressources aux joueurs non opérateurs ; la commande de debug reste disponible pour les opérateurs.
 
 ### Phase 6 – Spécialisations et identité
 
@@ -131,6 +144,21 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 3. Dragons d'Ice and Fire, œufs de dissuasion, maîtres dragons (joueurs uniquement).
 4. Village des Myrmex (origine rare, tactiques souterraines).
 5. Dialogues des villageois : répliques à trous + mémoire, puis option IA locale (Ollama sur un PC du réseau, répliques de secours).
+
+### Plus tard (phase à définir)
+
+Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir choisi la phase.
+
+**Stocks et coffres**
+
+- Loin du joueur, les stocks restent des chiffres dans la fiche du village.
+- Quand le joueur s'approche et que le village se charge, une partie des stocks est versée dans les vrais coffres de l'entrepôt. Le comptoir puise dans les chiffres pour rester cohérent.
+- Usure des outils, pour que la demande d'outils ne s'arrête jamais.
+
+**Changement de spécialité**
+
+- Raisons : épuisement de la ressource, marché saturé chez les voisins, choix du gouverneur, découverte d'un gisement ou nouvel âge technologique.
+- Délai minimum d'environ une saison de jeu entre deux changements, et un coût de reconversion.
 
 ## 4. Idées à valider (ne pas coder sans accord)
 
