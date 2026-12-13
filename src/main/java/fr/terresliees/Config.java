@@ -322,6 +322,22 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Trading post (phase 2, step 11) ---
+
+    static {
+        BUILDER.comment("Trading post: the Terres Liees building where players trade with the village.").push("tradingPost");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> MERCHANTS_PER_LEVEL = BUILDER
+            .comment("Number of merchants the trading post can host, for building levels 1, 2, 3, 4 and 5.",
+                    "Missing levels use the last value. Merchants themselves come in phases 3 and 4.")
+            .defineList("merchantsPerLevel", List.of(1, 2, 4, 6, 8), () -> 1,
+                    value -> value instanceof Integer number && number >= 0 && number <= 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

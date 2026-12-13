@@ -1,16 +1,14 @@
 {
-  "itemGroup.terresliees": "Terres Li\u00e9es",
+  "itemGroup.terresliees": "Terres Liées",
   "block.terresliees.example_block": "Example Block",
   "item.terresliees.example_item": "Example Item",
-
-  "terresliees.configuration.title": "Terres Li\u00e9es",
-  "terresliees.configuration.section.terresliees.common.toml": "Terres Li\u00e9es",
-  "terresliees.configuration.section.terresliees.common.toml.title": "Terres Li\u00e9es",
+  "terresliees.configuration.title": "Terres Liées",
+  "terresliees.configuration.section.terresliees.common.toml": "Terres Liées",
+  "terresliees.configuration.section.terresliees.common.toml.title": "Terres Liées",
   "terresliees.configuration.items": "Item List",
   "terresliees.configuration.logDirtBlock": "Log Dirt Block",
   "terresliees.configuration.magicNumberIntroduction": "Magic Number Text",
   "terresliees.configuration.magicNumber": "Magic Number",
-
   "terresliees.configuration.resourceAnalysis": "Resource Analysis",
   "terresliees.configuration.scanRadius": "Scan Radius",
   "terresliees.configuration.scanStep": "Scan Step",
@@ -18,13 +16,11 @@
   "terresliees.configuration.resourceBlockTags": "Resource Block Tags",
   "terresliees.configuration.biomeResources": "Biome Resources",
   "terresliees.configuration.minAbundance": "Minimum Abundance",
-
   "terresliees.configuration.specialties": "Specialties",
   "terresliees.configuration.specialtyResources": "Specialty Resources",
   "terresliees.configuration.specialtyWeights": "Specialty Weights",
   "terresliees.configuration.level2Citizens": "Citizens for Level 2",
   "terresliees.configuration.level3Citizens": "Citizens for Level 3",
-
   "terresliees.configuration.money": "Money",
   "terresliees.configuration.startingTreasury": "Starting Treasury",
   "terresliees.configuration.taxRatePercent": "Tax Rate (%)",
@@ -50,7 +46,6 @@
   "terresliees.configuration.values": "Values",
   "terresliees.configuration.baseValues": "Base Values",
   "terresliees.configuration.defaultValue": "Default Value",
-
   "terresliees.configuration.production": "Production",
   "terresliees.configuration.jobSpecialties": "Producing Jobs",
   "terresliees.configuration.unitsPerWorkerPerDay": "Units per Worker per Day",
@@ -58,5 +53,11 @@
   "terresliees.configuration.jobTools": "Required Tools",
   "terresliees.configuration.toolTierMultipliers": "Tool Quality Multipliers",
   "terresliees.configuration.wellFedSaturation": "Well-fed Saturation",
-  "terresliees.configuration.hungryMinFactor": "Hungry Minimum Factor"
+  "terresliees.configuration.hungryMinFactor": "Hungry Minimum Factor",
+  "block.terresliees.blockhuttradingpost": "Trading Post",
+  "block.terresliees.blockhuttradingpost.name": "Trading Post",
+  "com.terresliees.building.tradingpost": "Trading Post",
+  "terresliees.gui.tradingpost.merchants": "Merchants: %s",
+  "terresliees.configuration.tradingPost": "Trading Post",
+  "terresliees.configuration.merchantsPerLevel": "Merchants per Level"
 }

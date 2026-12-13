@@ -68,6 +68,8 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
     - Le stock est comparé à un stock de référence (quelques jours de demande, avec un minimum) : prix ×1,5 si le stock est vide, ×1 au stock de référence, jusqu'à ×0,5 quand le stock s'entasse. Tous ces chiffres sont réglables.
     - Le prix d'export et le prix intérieur varient tous les deux, donc la paie des producteurs aussi ; le prix intérieur ne descend jamais sous son plancher et le prix d'export reste au-dessus du prix intérieur.
 11. **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.
+    - ✅ 11a : vrai bâtiment MineColonies (niveaux 1 à 5, sans ouvrier) dans le style « Terres Liées », avec des plans provisoires générés par script (à remplacer par des plans scannés avec Structurize). Le niveau donne la capacité d'accueil de marchands (réglable, par défaut 1, 2, 4, 6, 8), affichée dans la fenêtre du bâtiment et dans `/terresliees village <village> info`. Les vrais marchands viendront aux phases 3 et 4.
+    - 11b : écran de commerce, où le joueur achète et vend les ressources du village contre de vraies émeraudes.
 12. **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
 
 **Critères de fin de phase 2** :

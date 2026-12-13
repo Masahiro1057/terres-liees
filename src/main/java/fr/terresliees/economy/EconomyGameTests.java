@@ -476,6 +476,7 @@ public final class EconomyGameTests {
         village.recordSale(IRON_ORE, 100);
         village.updateDemand(5);
         village.recordSale(OAK_LOG, 3);
+        village.setTradingPost(3, 4);
         data.setLastProcessedDay(12);
 
         var registries = helper.getLevel().registryAccess();
@@ -503,6 +504,8 @@ public final class EconomyGameTests {
         check(helper, 12L, copy.getLastDayProductionPurchases(), "production purchases");
         check(helper, village.getAverageDemands(), copy.getAverageDemands(), "demand");
         check(helper, 3L, copy.getSoldToday(OAK_LOG), "today's sales");
+        check(helper, 3, copy.getTradingPostLevel(), "trading post level");
+        check(helper, 4, copy.getMerchantCapacity(), "merchant capacity");
         helper.succeed();
     }
 

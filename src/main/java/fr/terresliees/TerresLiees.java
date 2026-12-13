@@ -2,6 +2,7 @@ package fr.terresliees;
 
 import org.slf4j.Logger;
 
+import fr.terresliees.building.ModBuildings;
 import fr.terresliees.economy.VillageService;
 
 import com.mojang.logging.LogUtils;
@@ -63,6 +64,7 @@ public class TerresLiees {
             .icon(() -> EXAMPLE_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
                 output.accept(EXAMPLE_ITEM.get());// Add the example item to the tab. For your own tabs, this method is preferred over the event
+                output.accept(ModBuildings.TRADING_POST_HUT_ITEM.get());
             }).build());
 
     // The constructor for the mod class is the first code that is run when your mod is loaded.
@@ -77,6 +79,8 @@ public class TerresLiees {
         ITEMS.register(modEventBus);
         // Register the Deferred Register to the mod event bus so tabs get registered
         CREATIVE_MODE_TABS.register(modEventBus);
+        // MineColonies buildings (trading post): building entries, and the hut in the building block entity
+        ModBuildings.register(modEventBus);
 
         // Register ourselves for server and other game events we are interested in.
         // Note that this is necessary if and only if we want *this* class (TerresLiees) to respond directly to events.

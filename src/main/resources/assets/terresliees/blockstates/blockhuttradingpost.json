@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "terresliees:block/blockhuttradingpost" },
+    "facing=east": { "model": "terresliees:block/blockhuttradingpost", "y": 90 },
+    "facing=south": { "model": "terresliees:block/blockhuttradingpost", "y": 180 },
+    "facing=west": { "model": "terresliees:block/blockhuttradingpost", "y": 270 }
+  }
+}

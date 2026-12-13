@@ -252,6 +252,10 @@ public final class VillageDebugCommand {
                 + economy.getLastDaySalariesUnpaid() + " impayés ; dépenses des villageois : "
                 + economy.getLastDayHouseholdPayments() + " ; épargne totale : " + economy.getTotalSavings());
         lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
+        lines.add(economy.getTradingPostLevel() == 0
+                ? "Comptoir de commerce : aucun"
+                : "Comptoir de commerce : niveau " + economy.getTradingPostLevel()
+                        + ", marchands : " + economy.getMerchantCapacity());
         lines.add("Échanges débloqués : " + Arrays.stream(TradeTier.values())
                 .filter(economy::isUnlocked)
                 .map(TradeTier::name)

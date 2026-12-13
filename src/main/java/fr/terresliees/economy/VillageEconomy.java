@@ -51,6 +51,10 @@ public class VillageEconomy {
     private long lastDayHouseholdPayments;
     /** Part of the salaries paid to producers for their goods, at the domestic price (step 9). */
     private long lastDayProductionPurchases;
+    /** Level of the village's trading post (0: none), the highest if there are several (step 11). */
+    private int tradingPostLevel;
+    /** Number of merchants the trading post can host, from its level (step 11). */
+    private int merchantCapacity;
     /** Units of each resource sold to others since the last daily update (step 10). */
     private final Map<ResourceLocation, Long> soldToday = new LinkedHashMap<>();
     /** Smoothed daily demand of each resource, in thousandths of a unit per day (step 10). */
@@ -251,6 +255,25 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Trading post (step 11) ---
+
+    public int getTradingPostLevel() {
+        return tradingPostLevel;
+    }
+
+    public int getMerchantCapacity() {
+        return merchantCapacity;
+    }
+
+    /** Records the trading post's level and merchant capacity (computed by VillageService from the colony). */
+    public void setTradingPost(int level, int capacity) {
+        if (level != tradingPostLevel || capacity != merchantCapacity) {
+            tradingPostLevel = level;
+            merchantCapacity = capacity;
+            onChange.run();
+        }
+    }
+
     // --- Market (step 10) ---
 
     /** Smoothed demand of a resource, in thousandths of a unit per day. */
@@ -412,6 +435,8 @@ public class VillageEconomy {
         tag.putLong("lastDaySalariesUnpaid", lastDaySalariesUnpaid);
         tag.putLong("lastDayHouseholdPayments", lastDayHouseholdPayments);
         tag.putLong("lastDayProductionPurchases", lastDayProductionPurchases);
+        tag.putInt("tradingPostLevel", tradingPostLevel);
+        tag.putInt("merchantCapacity", merchantCapacity);
         tag.put("soldToday", saveResourceAmounts(soldToday));
         tag.put("averageDemandMilli", saveResourceAmounts(averageDemandMilli));
         return tag;
@@ -451,6 +476,8 @@ public class VillageEconomy {
         economy.lastDaySalariesUnpaid = tag.getLong("lastDaySalariesUnpaid");
         economy.lastDayHouseholdPayments = tag.getLong("lastDayHouseholdPayments");
         economy.lastDayProductionPurchases = tag.getLong("lastDayProductionPurchases");
+        economy.tradingPostLevel = tag.getInt("tradingPostLevel");
+        economy.merchantCapacity = tag.getInt("merchantCapacity");
         loadResourceAmounts(tag.getList("soldToday", Tag.TAG_COMPOUND), economy.soldToday);
         loadResourceAmounts(tag.getList("averageDemandMilli", Tag.TAG_COMPOUND), economy.averageDemandMilli);
         return economy;

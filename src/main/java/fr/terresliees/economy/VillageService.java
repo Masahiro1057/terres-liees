@@ -1,5 +1,8 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.building.BuildingTradingPost;
+import fr.terresliees.building.TradingPostRules;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -76,7 +79,22 @@ public final class VillageService {
         }
         updateLevel(colony, economy);
         updateProductions(colony, economy);
+        updateTradingPost(colony, economy);
         return economy;
+    }
+
+    /**
+     * Records the level of the colony's trading post (the highest if there are several, 0 if none) and how many
+     * merchants it can host (step 11).
+     */
+    public static void updateTradingPost(IColony colony, VillageEconomy economy) {
+        int level = 0;
+        for (var building : colony.getServerBuildingManager().getBuildings().values()) {
+            if (building instanceof BuildingTradingPost tradingPost) {
+                level = Math.max(level, tradingPost.getBuildingLevel());
+            }
+        }
+        economy.setTradingPost(level, TradingPostRules.merchantCapacity(level));
     }
 
     /** Recomputes the village's daily productions from the colony's current workers, their tools and food. */

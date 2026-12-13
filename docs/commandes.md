@@ -20,7 +20,7 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 
 | Commande | Description |
 | --- | --- |
-| `/terresliees village <village> info` | Fiche complète : nom, trésor, PIB et impôts du dernier jour, salaires du dernier jour (dont achats de production), dépenses des villageois, épargne totale, spécialité et niveau, échanges débloqués, stocks, productions, ressources naturelles (15 premières). |
+| `/terresliees village <village> info` | Fiche complète : nom, trésor, PIB et impôts du dernier jour, salaires du dernier jour (dont achats de production), dépenses des villageois, épargne totale, spécialité et niveau, comptoir de commerce (niveau et nombre de marchands, mis à jour après chaque construction ou amélioration et à chaque passage du jour), échanges débloqués, stocks, productions, ressources naturelles (15 premières). |
 | `/terresliees village <village> workers` | Ouvriers producteurs : métier, spécialité, coefficient d'outil (ou « SANS OUTIL »), nourriture en %, production par jour. *Colonie réelle uniquement.* |
 | `/terresliees village <village> prices` | Marché du village : pour chaque ressource en stock, produite ou demandée, le stock et le stock de référence, la demande moyenne par jour, le multiplicateur de prix (de x0,50 à x1,50) et les prix intérieur et d'export du village. |
 | `/terresliees village <village> citizens` | Tous les habitants : métier (ou « sans emploi », « enfant »), paie du jour (« payé à la production » pour les producteurs, sinon « salaire »), logé ou non, épargne. *Colonie réelle uniquement.* |

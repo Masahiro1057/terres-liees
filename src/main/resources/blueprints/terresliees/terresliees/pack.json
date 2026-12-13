@@ -1,0 +1,15 @@
+{
+  "icon": "icon.png",
+  "name": "Terres Liées",
+  "authors": [
+    "Terres Liées"
+  ],
+  "desc": "Bâtiments de l'addon Terres Liées (plans provisoires).",
+  "mods": [
+    "structurize",
+    "minecolonies",
+    "terresliees"
+  ],
+  "version": "1",
+  "pack-format": "1"
+}
