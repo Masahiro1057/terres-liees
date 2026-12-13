@@ -24,6 +24,7 @@ import fr.terresliees.TerresLiees;
 import fr.terresliees.economy.DailyEconomy;
 import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.MarketRules;
+import fr.terresliees.economy.PlayerTrade;
 import fr.terresliees.economy.PriceRules;
 import fr.terresliees.economy.Production;
 import fr.terresliees.economy.SalaryRules;
@@ -256,6 +257,8 @@ public final class VillageDebugCommand {
                 ? "Comptoir de commerce : aucun"
                 : "Comptoir de commerce : niveau " + economy.getTradingPostLevel()
                         + ", marchands : " + economy.getMerchantCapacity());
+        lines.add("Crédit des joueurs au comptoir : " + economy.getTotalPlayerCredit()
+                + ", budget d'achat aux joueurs aujourd'hui : " + PlayerTrade.purchaseBudget(economy));
         lines.add("Échanges débloqués : " + Arrays.stream(TradeTier.values())
                 .filter(economy::isUnlocked)
                 .map(TradeTier::name)

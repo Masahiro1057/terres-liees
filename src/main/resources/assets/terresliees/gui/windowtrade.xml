@@ -1,0 +1,43 @@
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+        size="190 244" pause="false">
+    <!-- Trade screen of the trading post (step 11b). Texts are filled in by WindowTrade. -->
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="190 244"/>
+    <text id="title" size="160 11" pos="15 12" textalign="MIDDLE" color="red"/>
+    <text id="wallet" size="170 9" pos="10 25" textalign="MIDDLE" color="black" textscale="0.75"/>
+
+    <list id="resources" size="170 96" pos="10 36" emptytext="$(terresliees.gui.trade.empty)" emptycolor="black">
+        <box size="100% 20" linewidth="1">
+            <itemicon id="icon" size="16 16" pos="2 2"/>
+            <text id="name" size="106 9" pos="21 2" color="black" textscale="0.8"/>
+            <text id="info" size="106 9" pos="21 11" color="black" textscale="0.65"/>
+            <button id="select" size="36 14" pos="128 3" color="black" textscale="0.8"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"
+                    label="$(terresliees.gui.trade.select)"/>
+        </box>
+    </list>
+
+    <text id="selected" size="170 10" pos="10 137" textalign="MIDDLE" color="black"/>
+    <button id="minusLot" size="24 14" pos="18 150" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" label="-5"/>
+    <button id="minusOne" size="24 14" pos="44 150" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" label="-1"/>
+    <text id="quantity" size="46 14" pos="72 153" textalign="MIDDLE" color="black"/>
+    <button id="plusOne" size="24 14" pos="122 150" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" label="+1"/>
+    <button id="plusLot" size="24 14" pos="148 150" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" label="+5"/>
+
+    <text id="buyInfo" size="122 18" pos="10 169" color="black" textscale="0.7" wrap="true"/>
+    <button id="buy" size="46 16" pos="134 169" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            label="$(terresliees.gui.trade.buy)"/>
+    <text id="sellInfo" size="122 18" pos="10 189" color="black" textscale="0.7" wrap="true"/>
+    <button id="sell" size="46 16" pos="134 189" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_small.png"
+            label="$(terresliees.gui.trade.sell)"/>
+
+    <text id="message" size="150 20" pos="10 210" color="black" textscale="0.7" wrap="true"/>
+    <button id="close" size="17 17" pos="162 214" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" label="X"/>
+</window>

@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -55,6 +56,12 @@ public class VillageEconomy {
     private int tradingPostLevel;
     /** Number of merchants the trading post can host, from its level (step 11). */
     private int merchantCapacity;
+    /** Credit of each player at this village's trading post: change smaller than one emerald (step 11). */
+    private final Map<UUID, Long> playerCredits = new LinkedHashMap<>();
+    /** Units of each resource each player bought at the trading post today (step 11). */
+    private final Map<UUID, Map<ResourceLocation, Long>> playerPurchasesToday = new LinkedHashMap<>();
+    /** Treasury at the start of the day (-1: not known yet), for the trading post's buying limit (step 11). */
+    private long treasuryAtDayStart = -1;
     /** Units of each resource sold to others since the last daily update (step 10). */
     private final Map<ResourceLocation, Long> soldToday = new LinkedHashMap<>();
     /** Smoothed daily demand of each resource, in thousandths of a unit per day (step 10). */
@@ -274,6 +281,65 @@ public class VillageEconomy {
         }
     }
 
+    // --- Player trades at the trading post (step 11) ---
+
+    /** Money the village owes this player: what was left after paying them in whole emeralds. */
+    public long getPlayerCredit(UUID player) {
+        return playerCredits.getOrDefault(player, 0L);
+    }
+
+    void setPlayerCredit(UUID player, long credit) {
+        requireNotNegative(credit);
+        if (credit == 0) {
+            playerCredits.remove(player);
+        } else {
+            playerCredits.put(player, credit);
+        }
+        onChange.run();
+    }
+
+    /** Total credit of all players: money held for them outside the treasury. */
+    public long getTotalPlayerCredit() {
+        long total = 0;
+        for (long credit : playerCredits.values()) {
+            total = Math.addExact(total, credit);
+        }
+        return total;
+    }
+
+    public long getPurchasedToday(UUID player, ResourceLocation resource) {
+        Map<ResourceLocation, Long> purchases = playerPurchasesToday.get(player);
+        return purchases == null ? 0 : purchases.getOrDefault(resource, 0L);
+    }
+
+    void addPurchasedToday(UUID player, ResourceLocation resource, long amount) {
+        playerPurchasesToday.computeIfAbsent(player, id -> new LinkedHashMap<>()).merge(resource, amount, Math::addExact);
+        onChange.run();
+    }
+
+    /** Treasury at the start of the day; the current treasury if no day has started since the village was created. */
+    public long getTreasuryAtDayStart() {
+        return treasuryAtDayStart >= 0 ? treasuryAtDayStart : treasury;
+    }
+
+    /**
+     * Notes the current treasury as the day's start if no day has started yet, so that the trading post's buying
+     * limit does not shrink after each sale until the first day change.
+     */
+    void noteTreasuryAtDayStartIfUnknown() {
+        if (treasuryAtDayStart < 0) {
+            treasuryAtDayStart = treasury;
+            onChange.run();
+        }
+    }
+
+    /** Daily reset of the trading post limits: today's purchases are forgotten, the treasury is noted. */
+    void startNewDay() {
+        treasuryAtDayStart = treasury;
+        playerPurchasesToday.clear();
+        onChange.run();
+    }
+
     // --- Market (step 10) ---
 
     /** Smoothed demand of a resource, in thousandths of a unit per day. */
@@ -437,6 +503,24 @@ public class VillageEconomy {
         tag.putLong("lastDayProductionPurchases", lastDayProductionPurchases);
         tag.putInt("tradingPostLevel", tradingPostLevel);
         tag.putInt("merchantCapacity", merchantCapacity);
+        ListTag credits = new ListTag();
+        playerCredits.forEach((player, credit) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("player", player);
+            entry.putLong("amount", credit);
+            credits.add(entry);
+        });
+        tag.put("playerCredits", credits);
+        ListTag purchases = new ListTag();
+        playerPurchasesToday.forEach((player, amounts) -> amounts.forEach((resource, amount) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("player", player);
+            entry.putString("resource", resource.toString());
+            entry.putLong("amount", amount);
+            purchases.add(entry);
+        }));
+        tag.put("playerPurchasesToday", purchases);
+        tag.putLong("treasuryAtDayStart", treasuryAtDayStart);
         tag.put("soldToday", saveResourceAmounts(soldToday));
         tag.put("averageDemandMilli", saveResourceAmounts(averageDemandMilli));
         return tag;
@@ -478,6 +562,16 @@ public class VillageEconomy {
         economy.lastDayProductionPurchases = tag.getLong("lastDayProductionPurchases");
         economy.tradingPostLevel = tag.getInt("tradingPostLevel");
         economy.merchantCapacity = tag.getInt("merchantCapacity");
+        for (Tag element : tag.getList("playerCredits", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.playerCredits.put(entry.getUUID("player"), entry.getLong("amount"));
+        }
+        for (Tag element : tag.getList("playerPurchasesToday", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.playerPurchasesToday.computeIfAbsent(entry.getUUID("player"), id -> new LinkedHashMap<>())
+                    .put(ResourceLocation.parse(entry.getString("resource")), entry.getLong("amount"));
+        }
+        economy.treasuryAtDayStart = tag.contains("treasuryAtDayStart") ? tag.getLong("treasuryAtDayStart") : -1;
         loadResourceAmounts(tag.getList("soldToday", Tag.TAG_COMPOUND), economy.soldToday);
         loadResourceAmounts(tag.getList("averageDemandMilli", Tag.TAG_COMPOUND), economy.averageDemandMilli);
         return economy;

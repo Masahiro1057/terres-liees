@@ -334,6 +334,37 @@ public class Config {
             .defineList("merchantsPerLevel", List.of(1, 2, 4, 6, 8), () -> 1,
                     value -> value instanceof Integer number && number >= 0 && number <= 1000);
 
+    public static final ModConfigSpec.IntValue EMERALD_VALUE = BUILDER
+            .comment("Exchange rate: one emerald is worth this much treasury money. Players pay and are paid in emeralds;",
+                    "what does not make a whole emerald stays as the player's credit at that village's trading post.")
+            .defineInRange("emeraldValue", 10, 1, 1_000_000);
+
+    public static final ModConfigSpec.IntValue LOT_SIZE = BUILDER
+            .comment("Players trade by lots of this many units. Each lot is priced with the stock left by the previous",
+                    "lots: each lot bought costs a bit more, each lot sold earns a bit less.")
+            .defineInRange("lotSize", 5, 1, 64);
+
+    public static final ModConfigSpec.IntValue RESERVE_PERCENT = BUILDER
+            .comment("Percentage of its stock of each resource that the village always keeps (never sold to players).")
+            .defineInRange("reservePercent", 10, 0, 100);
+
+    public static final ModConfigSpec.IntValue MAX_DAILY_PURCHASE_PERCENT = BUILDER
+            .comment("Each player can buy at most this percentage of a village's stock of a resource per game day.")
+            .defineInRange("maxDailyPurchasePercent", 25, 0, 100);
+
+    public static final ModConfigSpec.IntValue MIN_TREASURY_PERCENT = BUILDER
+            .comment("The village only buys from players while its treasury stays at or above this percentage of what",
+                    "it was at the start of the day.")
+            .defineInRange("minTreasuryPercent", 50, 0, 100);
+
+    public static final ModConfigSpec.IntValue MAX_UNITS_PER_TRADE = BUILDER
+            .comment("Most units of a resource a player can buy or sell in one trade (they can trade again).")
+            .defineInRange("maxUnitsPerTrade", 640, 1, 100_000);
+
+    public static final ModConfigSpec.IntValue MAX_TRADE_DISTANCE = BUILDER
+            .comment("Players must stand within this many blocks of the trading post hut to trade.")
+            .defineInRange("maxTradeDistance", 8, 1, 64);
+
     static {
         BUILDER.pop();
     }

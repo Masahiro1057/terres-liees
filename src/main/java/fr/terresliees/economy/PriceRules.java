@@ -28,16 +28,33 @@ public final class PriceRules {
 
     /** Domestic price of one unit in this village (null: reference price). */
     public static long domesticPrice(VillageEconomy village, ResourceLocation resource) {
-        long base = ValueRules.baseValue(resource);
-        return domesticValueMilli(Math.multiplyExact(base, multiplier(village, resource)), base);
+        return domesticPriceAt(village, resource, multiplier(village, resource));
     }
 
     /** Export price of one unit in this village (null: reference price). Never below the domestic price. */
     public static long exportPrice(VillageEconomy village, ResourceLocation resource) {
+        return exportPriceAt(village, resource, multiplier(village, resource));
+    }
+
+    /** Domestic price of one unit if the village had this stock (step 11: player sales, lot by lot). */
+    public static long domesticPrice(VillageEconomy village, ResourceLocation resource, long stock) {
+        return domesticPriceAt(village, resource, MarketRules.priceMultiplier(village, resource, stock));
+    }
+
+    /** Export price of one unit if the village had this stock (step 11: player purchases, lot by lot). */
+    public static long exportPrice(VillageEconomy village, ResourceLocation resource, long stock) {
+        return exportPriceAt(village, resource, MarketRules.priceMultiplier(village, resource, stock));
+    }
+
+    private static long domesticPriceAt(VillageEconomy village, ResourceLocation resource, long multiplier) {
         long base = ValueRules.baseValue(resource);
-        long adjustedMilli = Math.multiplyExact(base, multiplier(village, resource));
-        long price = Math.multiplyExact(adjustedMilli, (long) Config.EXPORT_PRICE_PERCENT.getAsInt()) / 100_000;
-        return Math.max(price, domesticPrice(village, resource));
+        return domesticValueMilli(Math.multiplyExact(base, multiplier), base);
+    }
+
+    private static long exportPriceAt(VillageEconomy village, ResourceLocation resource, long multiplier) {
+        long base = ValueRules.baseValue(resource);
+        long price = Math.multiplyExact(Math.multiplyExact(base, multiplier), (long) Config.EXPORT_PRICE_PERCENT.getAsInt()) / 100_000;
+        return Math.max(price, domesticPriceAt(village, resource, multiplier));
     }
 
     /** Applies the domestic price to an amount of base value, with no market effect (see {@link #domesticValueMilli}). */

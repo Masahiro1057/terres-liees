@@ -21,11 +21,21 @@ public final class ValueRules {
     public record Value(long value, String source) {
     }
 
+    private static final String DEFAULT_SOURCE = "valeur par défaut";
+
     private ValueRules() {
     }
 
     public static long baseValue(ResourceLocation resource) {
         return describeValue(resource).value();
+    }
+
+    /**
+     * True if the config gives this resource a value (exact item or tag entry), rather than the default value.
+     * The trading post only buys from players the village's own resources and such explicitly valued items.
+     */
+    public static boolean hasExplicitValue(ResourceLocation resource) {
+        return !describeValue(resource).source().equals(DEFAULT_SOURCE);
     }
 
     /**
@@ -51,7 +61,7 @@ public final class ValueRules {
                 }
             }
         }
-        return new Value(Config.DEFAULT_VALUE.get(), "valeur par défaut");
+        return new Value(Config.DEFAULT_VALUE.get(), DEFAULT_SOURCE);
     }
 
     /**

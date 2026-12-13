@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 
 import fr.terresliees.building.ModBuildings;
 import fr.terresliees.economy.VillageService;
+import fr.terresliees.network.TerresLieesNetwork;
 
 import com.mojang.logging.LogUtils;
 
@@ -81,6 +82,8 @@ public class TerresLiees {
         CREATIVE_MODE_TABS.register(modEventBus);
         // MineColonies buildings (trading post): building entries, and the hut in the building block entity
         ModBuildings.register(modEventBus);
+        // Network messages (trading post screen)
+        TerresLieesNetwork.register(modEventBus);
 
         // Register ourselves for server and other game events we are interested in.
         // Note that this is necessary if and only if we want *this* class (TerresLiees) to respond directly to events.

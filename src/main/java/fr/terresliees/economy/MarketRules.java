@@ -29,7 +29,14 @@ public final class MarketRules {
 
     /** Price multiplier of a resource in this village, in thousandths (1000 = normal price). */
     public static long priceMultiplier(VillageEconomy village, ResourceLocation resource) {
-        long stock = village.getStock(resource);
+        return priceMultiplier(village, resource, village.getStock(resource));
+    }
+
+    /**
+     * Price multiplier for a given stock instead of the current one: used to price a player trade lot by lot,
+     * as the stock goes down (purchases) or up (sales) with each lot (step 11).
+     */
+    public static long priceMultiplier(VillageEconomy village, ResourceLocation resource, long stock) {
         long reference = referenceStock(village, resource);
         long max = Config.MAX_PRICE_PERCENT.getAsInt() * 10L;
         long min = Config.MIN_PRICE_PERCENT.getAsInt() * 10L;

@@ -16,7 +16,15 @@ import net.minecraft.nbt.NbtIo;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import fr.terresliees.network.TradeRequestPayload;
+import fr.terresliees.network.TradingPostSnapshotPayload;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
 import java.io.IOException;
+import java.util.List;
 import java.io.InputStream;
 import java.util.Objects;
 
@@ -108,5 +116,32 @@ public class TradingPostGameTests {
                         + StructurePacks.getPackMetas().stream().map(StructurePackMeta::getName).toList());
             }
         });
+    }
+
+    /** The trade screen data survives the trip through the network unchanged (encoded, then decoded). */
+    @GameTest(template = EMPTY)
+    public static void snapshotSurvivesTheNetwork(GameTestHelper helper) {
+        var row = new TradingPostSnapshotPayload.Row(ResourceLocation.parse("minecraft:iron_ore"), 120, 7, 25, 7,
+                List.of(8L, 8L, 9L, 9L, 9L), List.of(5L, 5L));
+        var snapshot = new TradingPostSnapshotPayload(new BlockPos(10, 64, -3), "Village", 4, 12, 10, 5,
+                List.of(row), Component.literal("ok"), true);
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
+        TradingPostSnapshotPayload.STREAM_CODEC.encode(buf, snapshot);
+        TradingPostSnapshotPayload copy = TradingPostSnapshotPayload.STREAM_CODEC.decode(buf);
+        check(helper, snapshot.rows(), copy.rows(), "rows");
+        check(helper, snapshot.pos(), copy.pos(), "position");
+        check(helper, "Village", copy.villageName(), "village name");
+        check(helper, 4L, copy.credit(), "credit");
+        check(helper, 12L, copy.emeraldsHeld(), "emeralds");
+        check(helper, 5, copy.lotSize(), "lot size");
+        check(helper, "ok", copy.message().getString(), "message");
+        check(helper, true, copy.open(), "open");
+        check(helper, 0, buf.readableBytes(), "nothing left over");
+
+        var request = new TradeRequestPayload(new BlockPos(1, 2, 3), ResourceLocation.parse("minecraft:cod"), false, 12, 96);
+        RegistryFriendlyByteBuf requestBuf = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
+        TradeRequestPayload.STREAM_CODEC.encode(requestBuf, request);
+        check(helper, request, TradeRequestPayload.STREAM_CODEC.decode(requestBuf), "trade request");
+        helper.succeed();
     }
 }

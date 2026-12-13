@@ -81,6 +81,7 @@ public final class DailyEconomy {
             for (int day = 0; day < days; day++) {
                 economy.updateDemand(smoothingDays);
             }
+            economy.startNewDay(); // trading post: new daily limits (step 11)
         }
         TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {} per day",
                 days, villages, produced, totalGdp);

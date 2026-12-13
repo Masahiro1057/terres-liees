@@ -3,6 +3,9 @@
     <!-- MineColonies' standard building window (name, build/upgrade, help), plus the trading post's own lines. -->
     <layout source="minecolonies:gui/layouthuts/layouthutpageactionsminwoinv.xml"/>
     <text id="merchants" size="160 11" pos="15 60" textalign="MIDDLE" color="black"/>
+    <button id="trade" size="129 17" pos="30 80" color="black"
+            source="minecolonies:textures/gui/builderhut/builder_button_medium_large.png"
+            label="$(terresliees.gui.tradingpost.trade)"/>
     <button id="inventory" size="86 17" pos="52 214" color="black"
             source="minecolonies:textures/gui/builderhut/builder_button_medium.png"
             label="$(container.inventory)"/>

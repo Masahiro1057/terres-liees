@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
@@ -457,6 +458,103 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    // --- Player trades at the trading post (step 11b) ---
+
+    private static final ResourceLocation DIAMOND_ORE = id(Items.DIAMOND_ORE);
+    private static final UUID PLAYER = new UUID(0, 1);
+    private static final UUID OTHER_PLAYER = new UUID(0, 2);
+
+    @GameTest(template = EMPTY)
+    public static void playerPurchaseLimits(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.addStock(IRON_ORE, 100);
+        // Reserve: keep 10 of 100 -> 90 available. Daily limit: 25% of 100 = 25.
+        check(helper, 25L, PlayerTrade.maxPurchase(village, PLAYER, IRON_ORE), "daily limit");
+        // 12 units in lots of 5, 5, 2 at 8 each = 96. 10 emeralds (100) paid, 4 left as credit.
+        PlayerTrade.Outcome outcome = PlayerTrade.buy(village, PLAYER, IRON_ORE, 12, 96, 10);
+        check(helper, PlayerTrade.Status.SUCCESS, outcome.status(), "purchase");
+        check(helper, 10L, outcome.emeraldsTaken(), "emeralds taken");
+        check(helper, 4L, village.getPlayerCredit(PLAYER), "credit kept");
+        check(helper, 88L, village.getStock(IRON_ORE), "stock");
+        check(helper, 1096L, village.getTreasury(), "treasury");
+        check(helper, 12L, village.getSoldToday(IRON_ORE), "a purchase is demand");
+        // 25% of the stock before today's purchases (100) minus the 12 already bought.
+        check(helper, 13L, PlayerTrade.maxPurchase(village, PLAYER, IRON_ORE), "what is left of the daily limit");
+        check(helper, PlayerTrade.Status.OVER_LIMIT, PlayerTrade.buy(village, PLAYER, IRON_ORE, 14, -1, 100).status(), "over the limit");
+        check(helper, 22L, PlayerTrade.maxPurchase(village, OTHER_PLAYER, IRON_ORE), "each player has their own limit");
+        village.startNewDay();
+        check(helper, 22L, PlayerTrade.maxPurchase(village, PLAYER, IRON_ORE), "new day: 25% of 88");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void playerLotPricesMove(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.addStock(DIAMOND_ORE, 40);
+        // Base value 50, low stock: each lot bought costs more (stock 40 then 35)...
+        check(helper, List.of(355L, 365L), PlayerTrade.purchaseQuote(village, DIAMOND_ORE, 10).lots(), "purchase lots");
+        // ...and each lot sold earns less (stock 40 then 45); the last lot is smaller.
+        PlayerTrade.Quote sale = PlayerTrade.saleQuote(village, DIAMOND_ORE, 7);
+        check(helper, List.of(235L, 90L), sale.lots(), "sale lots");
+        check(helper, 325L, sale.total(), "sale total");
+        // The screen gets the unit price of each lot and must find the same totals as the server.
+        List<Long> buyPrices = PlayerTrade.purchaseUnitPrices(village, DIAMOND_ORE, 10);
+        check(helper, List.of(71L, 73L), buyPrices, "purchase unit prices");
+        check(helper, 720L, PlayerTrade.totalFor(buyPrices, 5, 10), "screen total, 10 units");
+        check(helper, PlayerTrade.purchaseQuote(village, DIAMOND_ORE, 7).total(), PlayerTrade.totalFor(buyPrices, 5, 7), "screen total, 7 units");
+        check(helper, 325L, PlayerTrade.totalFor(PlayerTrade.saleUnitPrices(village, DIAMOND_ORE, 7), 5, 7), "screen sale total");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void playerSaleAndCredit(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.addStock(DIAMOND_ORE, 40);
+        // Sells 7 for 325: 32 emeralds (320) and 5 of credit.
+        PlayerTrade.Outcome sale = PlayerTrade.sell(village, PLAYER, DIAMOND_ORE, 7, 325, 7);
+        check(helper, PlayerTrade.Status.SUCCESS, sale.status(), "sale");
+        check(helper, 32L, sale.emeraldsGiven(), "emeralds given");
+        check(helper, 5L, village.getPlayerCredit(PLAYER), "credit");
+        check(helper, 675L, village.getTreasury(), "treasury");
+        // The day's start was noted at the first sale: the budget is 675 - 500, not half of 675.
+        check(helper, 175L, PlayerTrade.purchaseBudget(village), "budget after a first sale on the first day");
+        check(helper, 47L, village.getStock(DIAMOND_ORE), "stock");
+        check(helper, 1000L, village.getTreasury() + village.getTotalPlayerCredit() + 32 * 10, "no money created or lost");
+        // Buys 5 back for 335: the credit 5 is used first, then 33 emeralds.
+        PlayerTrade.Outcome purchase = PlayerTrade.buy(village, PLAYER, DIAMOND_ORE, 5, 335, 40);
+        check(helper, PlayerTrade.Status.SUCCESS, purchase.status(), "purchase");
+        check(helper, 33L, purchase.emeraldsTaken(), "emeralds taken");
+        check(helper, 0L, village.getPlayerCredit(PLAYER), "credit used");
+        check(helper, 1010L, village.getTreasury(), "treasury");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void playerTradesAreRefusedSafely(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        village.addStock(DIAMOND_ORE, 40);
+        // Treasury 1000 at the start of the day: the village keeps 500, so it can spend 500.
+        // Lots at 47, 45, 44 each: 235 + 225 = 460, the third lot (220) does not fit.
+        check(helper, 500L, PlayerTrade.purchaseBudget(village), "budget");
+        check(helper, 10L, PlayerTrade.maxSale(village, DIAMOND_ORE, 20), "the village buys 10 at most");
+        check(helper, PlayerTrade.Status.OVER_LIMIT, PlayerTrade.sell(village, PLAYER, DIAMOND_ORE, 11, -1, 20).status(), "over the budget");
+        check(helper, PlayerTrade.Status.NOT_ENOUGH_ITEMS, PlayerTrade.sell(village, PLAYER, DIAMOND_ORE, 5, -1, 4).status(), "not enough items");
+        check(helper, PlayerTrade.Status.PRICE_CHANGED, PlayerTrade.buy(village, PLAYER, DIAMOND_ORE, 5, 300, 100).status(), "price changed");
+        check(helper, PlayerTrade.Status.NOT_ENOUGH_EMERALDS, PlayerTrade.buy(village, PLAYER, DIAMOND_ORE, 5, 355, 35).status(), "not enough emeralds");
+        check(helper, 1000L, village.getTreasury(), "nothing changed: treasury");
+        check(helper, 40L, village.getStock(DIAMOND_ORE), "nothing changed: stock");
+        check(helper, 0L, village.getPlayerCredit(PLAYER), "nothing changed: credit");
+        // What the village buys: its own resources and explicitly valued items, never emeralds.
+        ResourceLocation dirt = id(Items.DIRT);
+        check(helper, true, PlayerTrade.villageBuys(village, IRON_ORE), "iron ore has a value in the config");
+        check(helper, false, PlayerTrade.villageBuys(village, dirt), "dirt only has the default value");
+        check(helper, PlayerTrade.Status.NOT_WANTED, PlayerTrade.sell(village, PLAYER, dirt, 5, -1, 64).status(), "dirt refused");
+        check(helper, false, PlayerTrade.villageBuys(village, id(Items.EMERALD)), "emeralds are the currency");
+        village.addStock(dirt, 10);
+        check(helper, true, PlayerTrade.villageBuys(village, dirt), "but dirt in stock is one of its resources");
+        helper.succeed();
+    }
+
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
@@ -477,6 +575,8 @@ public final class EconomyGameTests {
         village.updateDemand(5);
         village.recordSale(OAK_LOG, 3);
         village.setTradingPost(3, 4);
+        village.setPlayerCredit(PLAYER, 7);
+        village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
 
         var registries = helper.getLevel().registryAccess();
@@ -506,6 +606,9 @@ public final class EconomyGameTests {
         check(helper, 3L, copy.getSoldToday(OAK_LOG), "today's sales");
         check(helper, 3, copy.getTradingPostLevel(), "trading post level");
         check(helper, 4, copy.getMerchantCapacity(), "merchant capacity");
+        check(helper, 7L, copy.getPlayerCredit(PLAYER), "player credit");
+        check(helper, 12L, copy.getPurchasedToday(PLAYER, IRON_ORE), "player purchases today");
+        check(helper, village.getTreasuryAtDayStart(), copy.getTreasuryAtDayStart(), "treasury at day start");
         helper.succeed();
     }
 
