@@ -59,7 +59,10 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 6. ✅ **Monnaie virtuelle et trésor** : entre villages, la monnaie est un nombre. Le trésor monte à la vente, baisse à l'achat. Les vraies émeraudes n'apparaissent que dans les échanges avec le joueur.
 7. ✅ **PIB et impôts** : PIB = valeur de la production par jour de jeu. Les impôts (petit pourcentage du PIB) donnent un revenu de base. Calcul une fois par jour de jeu.
 8. ✅ **Salaires** : chaque villageois touche un salaire du trésor selon son métier et son expérience, paie logement et nourriture, dépense le reste. Calcul une fois par jour de jeu, sans pièces dans l'inventaire.
-9. **Prix intérieur et prix d'export** : un producteur vend moins cher au trésor de son village ; le village revend plus cher à l'étranger. La différence fait la marge du trésor. Prix intérieur jamais trop bas.
+9. ✅ **Prix intérieur et prix d'export** : un producteur vend moins cher au trésor de son village ; le village revend plus cher à l'étranger. La différence fait la marge du trésor. Prix intérieur jamais trop bas.
+   - Prix intérieur et prix d'export : pourcentages réglables de la valeur de base (par défaut 80 % avec un plancher à 50 %, et 120 %) ; le prix d'export n'est jamais sous le prix intérieur.
+   - Les producteurs sont payés à la production, à la place d'un salaire fixe : le prix intérieur est appliqué une seule fois sur la valeur totale de la production du jour (pas objet par objet, pour éviter les pertes d'arrondi), puis réparti entre les producteurs selon ce qu'ils ont produit.
+   - Revenu minimum par jour pour chaque producteur, réglable (par défaut 8), versé même à un producteur qui n'a rien produit.
 10. **Offre et demande** : les prix varient selon les stocks et la demande.
 11. **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.
 12. **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
