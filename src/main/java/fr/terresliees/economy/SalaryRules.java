@@ -36,8 +36,13 @@ public final class SalaryRules {
      * What happened on one pay day. {@code salariesPaid} includes {@code productionPurchases}, the part paid to
      * producers for their goods.
      */
-    public record Day(long salariesDue, long salariesPaid, long productionPurchases, long rent, long food,
-                      long spending, long inherited) {
+    /**
+     * What a pay day moved. {@code productionPayDue} is what producers earned for their production (paid or not:
+     * if the treasury is short, the unpaid part is still their income), used by the GDP check (step 12);
+     * {@code productionPurchases} is the part actually paid to them.
+     */
+    public record Day(long salariesDue, long salariesPaid, long productionPayDue, long productionPurchases, long rent,
+                      long food, long spending, long inherited) {
         public long householdPayments() {
             return rent + food + spending;
         }
@@ -85,8 +90,12 @@ public final class SalaryRules {
 
         // 2. Salaries. If the treasury cannot pay everything, everyone gets the same share of their salary.
         long due = 0;
+        long productionPayDue = 0;
         for (CitizenPay citizen : citizens) {
             due = Math.addExact(due, citizen.salary());
+            if (citizen.producer()) {
+                productionPayDue = Math.addExact(productionPayDue, citizen.salary());
+            }
         }
         long available = Math.min(due, village.getTreasury());
         long[] pay = new long[citizens.size()];
@@ -123,7 +132,7 @@ public final class SalaryRules {
         }
         village.deposit(rent + food + spending);
 
-        Day day = new Day(due, paid, productionPurchases, rent, food, spending, inherited);
+        Day day = new Day(due, paid, productionPayDue, productionPurchases, rent, food, spending, inherited);
         village.recordSalaries(paid, due - paid, day.householdPayments(), productionPurchases);
         return day;
     }

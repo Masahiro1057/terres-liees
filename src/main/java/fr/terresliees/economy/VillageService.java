@@ -5,7 +5,9 @@ import fr.terresliees.building.TradingPostRules;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 import com.minecolonies.api.IMinecoloniesAPI;
@@ -141,23 +143,28 @@ public final class VillageService {
      * other workers get their job's salary.
      */
     public static List<SalaryRules.CitizenPay> citizenPays(IColony colony, VillageEconomy economy) {
+        List<WorkerOutput> workers = workerOutputs(colony);
         Map<Integer, Long> productionPay = ProductionRules.withMinimumIncome(
-                ProductionRules.productionPay(workerOutputs(colony), economy.getNaturalResources(), economy));
+                ProductionRules.productionPay(workers, economy.getNaturalResources(), economy));
+        return EconomyDay.withProductionPay(citizens(colony, workers), productionPay);
+    }
+
+    /**
+     * Every citizen of the colony for the pay day: adults who are producing workers are marked {@code producer}
+     * (salary 0 here: {@link EconomyDay} puts in their production pay), other adults get their job's salary,
+     * children nothing.
+     */
+    public static List<SalaryRules.CitizenPay> citizens(IColony colony, List<WorkerOutput> workers) {
+        Set<Integer> producerIds = new HashSet<>();
+        workers.forEach(worker -> producerIds.add(worker.citizenId()));
         List<SalaryRules.CitizenPay> result = new ArrayList<>();
         for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
             boolean adult = !citizen.isChild();
             IJob<?> job = citizen.getJob();
             ResourceLocation jobId = job == null ? null : job.getJobRegistryEntry().getKey();
-            boolean producer = adult && productionPay.containsKey(citizen.getId());
-            long pay;
-            if (!adult) {
-                pay = 0;
-            } else if (producer) {
-                pay = productionPay.get(citizen.getId());
-            } else {
-                pay = SalaryRules.salary(SalaryRules.baseSalary(jobId), bestSkillLevel(citizen));
-            }
-            result.add(new SalaryRules.CitizenPay(citizen.getId(), citizen.getName(), jobId, pay, producer,
+            boolean producer = adult && producerIds.contains(citizen.getId());
+            long salary = !adult || producer ? 0 : SalaryRules.salary(SalaryRules.baseSalary(jobId), bestSkillLevel(citizen));
+            result.add(new SalaryRules.CitizenPay(citizen.getId(), citizen.getName(), jobId, salary, producer,
                     citizen.getHomeBuilding() != null, adult));
         }
         return result;

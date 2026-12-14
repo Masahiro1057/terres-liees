@@ -555,6 +555,116 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    // --- GDP check (step 12) ---
+
+    private static final ResourceLocation JOB = ResourceLocation.parse("minecolonies:test");
+
+    /** A village with forest, coast and a mine, like the producer pay examples. */
+    private static VillageEconomy gdpVillage() {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Village");
+        Map<ResourceLocation, Long> land = new LinkedHashMap<>();
+        land.put(OAK_LOG, 1000L);
+        land.put(COD, 1000L);
+        land.put(id(Items.COAL_ORE), 500L);
+        land.put(IRON_ORE, 300L);
+        land.put(id(Items.COPPER_ORE), 200L);
+        village.setNaturalResources(land);
+        return village;
+    }
+
+    /** Lumberjack (iron axe), fisherman, miner (iron pickaxe) and a producer with no tool. */
+    private static List<WorkerOutput> gdpWorkers() {
+        return List.of(
+                new WorkerOutput(1, "Bucheron", JOB, Specialty.WOOD, 1.25, 1.0, 20),
+                new WorkerOutput(2, "Pecheur", JOB, Specialty.FISHING, 1.0, 1.0, 16),
+                new WorkerOutput(3, "Mineur", JOB, Specialty.ORE, 1.25, 1.0, 20),
+                new WorkerOutput(4, "Sans outil", JOB, Specialty.WOOD, 0.0, 1.0, 0));
+    }
+
+    /** The four producers, a builder paid a salary (not production) and a child. */
+    private static List<SalaryRules.CitizenPay> gdpCitizens() {
+        return List.of(
+                new SalaryRules.CitizenPay(1, "Bucheron", JOB, 0, true, true, true),
+                new SalaryRules.CitizenPay(2, "Pecheur", JOB, 0, true, true, true),
+                new SalaryRules.CitizenPay(3, "Mineur", JOB, 0, true, false, true),
+                new SalaryRules.CitizenPay(4, "Sans outil", JOB, 0, true, true, true),
+                new SalaryRules.CitizenPay(5, "Batisseur", JOB, 14, false, true, true),
+                new SalaryRules.CitizenPay(6, "Enfant", null, 0, false, true, false));
+    }
+
+    @GameTest(template = EMPTY)
+    public static void gdpCheckMixedVillageSeveralDays(GameTestHelper helper) {
+        VillageEconomy village = gdpVillage();
+        // 10 days: the stocks grow past the reference stock, so the market moves prices down to the floor.
+        List<EconomyDay.Result> days = EconomyDay.run(village, gdpWorkers(), gdpCitizens(), 10);
+        // Production GDP: logs 20 x 2 + cod 16 x 3 + ore (10 coal x 4 + 6 iron x 8 + 4 copper x 4) = 192.
+        check(helper, 192L, days.get(0).gdp(), "production GDP");
+        check(helper, 8L, days.get(0).check().subsidies(), "minimum income aid for the producer with no tool");
+        for (int day = 0; day < days.size(); day++) {
+            GdpCheck gdp = days.get(day).check();
+            check(helper, 0L, gdp.gap(), "day " + (day + 1) + " GDP gap (" + gdp + ")");
+            check(helper, gdp.productionGdp(), gdp.incomeGdp(), "day " + (day + 1) + " both GDPs");
+        }
+        check(helper, true, days.get(9).check().purchasePrice() < days.get(0).check().purchasePrice(),
+                "prices fell with the stocks, and the check still holds");
+        check(helper, 200L, village.getStock(OAK_LOG), "10 days of logs in stock");
+        check(helper, true, village.isLastDayGdpChecked(), "check recorded on the village");
+        check(helper, village.getLastDayGdp(), village.getLastDayIncomeGdp(), "recorded GDPs");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void gdpCheckWithPartialPay(GameTestHelper helper) {
+        VillageEconomy village = gdpVillage();
+        village.withdraw(village.getTreasury()); // only the day's taxes to pay everyone
+        EconomyDay.Result day = EconomyDay.runOneDay(village, gdpWorkers(), gdpCitizens());
+        check(helper, true, day.pay().salariesPaid() < day.pay().salariesDue(), "partial pay");
+        check(helper, true, day.pay().productionPurchases() < day.check().producerIncome(), "producers not fully paid");
+        // The unpaid part is still the producers' income: the check holds.
+        check(helper, 0L, day.check().gap(), "GDP gap with partial pay (" + day.check() + ")");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void gdpCheckWhenCatchingUp(GameTestHelper helper) {
+        VillageEconomy village = gdpVillage();
+        List<EconomyDay.Result> days = EconomyDay.run(village, gdpWorkers(), gdpCitizens(), 7);
+        check(helper, 7, days.size(), "7 missed days, run one by one");
+        days.forEach(day -> check(helper, 0L, day.check().gap(), "GDP gap (" + day.check() + ")"));
+        check(helper, 112L, village.getStock(COD), "7 days of cod");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void gdpCheckProducerLivingOnAid(GameTestHelper helper) {
+        VillageEconomy village = gdpVillage();
+        EconomyDay.Result day = EconomyDay.runOneDay(village,
+                List.of(new WorkerOutput(4, "Sans outil", JOB, Specialty.WOOD, 0.0, 1.0, 0)),
+                List.of(new SalaryRules.CitizenPay(4, "Sans outil", JOB, 0, true, true, true)));
+        // No production: GDP 0. The producer earns 8 of aid, the treasury's margin is -8.
+        check(helper, new GdpCheck(0, 8, 0, 0, 8), day.check(), "the aid is a transfer");
+        check(helper, 0L, day.check().gap(), "GDP gap");
+        helper.succeed();
+    }
+
+    /** Trap: the check must catch a mistake, not always say OK. */
+    @GameTest(template = EMPTY)
+    public static void gdpCheckCatchesMistakes(GameTestHelper helper) {
+        // A miner whose production pay is forgotten (not marked as a producer): his income is missing.
+        VillageEconomy village = gdpVillage();
+        List<SalaryRules.CitizenPay> citizens = new java.util.ArrayList<>(gdpCitizens());
+        citizens.set(2, new SalaryRules.CitizenPay(3, "Mineur", JOB, 0, false, false, true));
+        EconomyDay.Result day = EconomyDay.runOneDay(village, gdpWorkers(), citizens);
+        check(helper, false, day.check().ok(), "forgotten production pay detected (" + day.check() + ")");
+        check(helper, true, day.check().gap() > 0, "income GDP too low");
+
+        // Aid paid to a producer but not counted in its income: gap = the aid.
+        check(helper, 8L, new GdpCheck(192, 150, 192, 150, 8).gap(), "uncounted aid detected");
+        // Goods valued in the GDP that never entered the stocks: gap = their value.
+        check(helper, 40L, new GdpCheck(192, 150, 152, 150, 0).gap(), "missing stock entry detected");
+        helper.succeed();
+    }
+
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
@@ -575,6 +685,7 @@ public final class EconomyGameTests {
         village.updateDemand(5);
         village.recordSale(OAK_LOG, 3);
         village.setTradingPost(3, 4);
+        village.recordGdpCheck(150, 42);
         village.setPlayerCredit(PLAYER, 7);
         village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
@@ -607,6 +718,9 @@ public final class EconomyGameTests {
         check(helper, 3, copy.getTradingPostLevel(), "trading post level");
         check(helper, 4, copy.getMerchantCapacity(), "merchant capacity");
         check(helper, 7L, copy.getPlayerCredit(PLAYER), "player credit");
+        check(helper, true, copy.isLastDayGdpChecked(), "GDP check done");
+        check(helper, 150L, copy.getLastDayProducerIncome(), "producers' income");
+        check(helper, 42L, copy.getLastDayTreasuryMargin(), "treasury margin");
         check(helper, 12L, copy.getPurchasedToday(PLAYER, IRON_ORE), "player purchases today");
         check(helper, village.getTreasuryAtDayStart(), copy.getTreasuryAtDayStart(), "treasury at day start");
         helper.succeed();

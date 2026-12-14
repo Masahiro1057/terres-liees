@@ -44,8 +44,8 @@ public final class DailyEconomy {
 
     /**
      * Runs the daily economy of every village for the given number of days:
-     * production into stocks (step 5), GDP and taxes into the treasury (step 7), salaries and production pay
-     * (steps 8 and 9), then demand from the day's sales (step 10).
+     * each missed day is run in full by {@link EconomyDay} (production, GDP and taxes, pay day, GDP check),
+     * then demand from the day's sales (step 10) and the trading post's new daily limits (step 11).
      */
     public static void runDays(MinecraftServer server, int days) {
         int villages = 0;
@@ -57,18 +57,14 @@ public final class DailyEconomy {
                 continue;
             }
             VillageEconomy economy = VillageService.getOrCreate(level, colony); // also refreshes productions
-            produced += economy.applyProduction(days);
             try {
-                long gdp = ValueRules.dailyGdp(economy.getProductions());
-                long taxes = ValueRules.dailyTaxes(gdp);
-                // Until salaries exist (step 8), taxes are a basic income created for the treasury.
-                economy.deposit(Math.multiplyExact(taxes, (long) days));
-                economy.recordDay(gdp, taxes);
-                totalGdp += gdp;
-
-                List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony, economy);
-                for (int day = 0; day < days; day++) {
-                    SalaryRules.payDay(economy, citizens);
+                // Each missed day is run in full, one after the other: production, taxes, pay, GDP check
+                // (pricing several days at once would round differently from day by day).
+                List<WorkerOutput> workers = VillageService.workerOutputs(colony);
+                List<SalaryRules.CitizenPay> citizens = VillageService.citizens(colony, workers);
+                for (EconomyDay.Result result : EconomyDay.run(economy, workers, citizens, days)) {
+                    produced += result.unitsProduced();
+                    totalGdp += result.gdp();
                 }
             } catch (ArithmeticException e) {
                 TerresLiees.LOGGER.error("Amounts of village {} are too large to compute, day skipped", economy.getName());
@@ -83,7 +79,7 @@ public final class DailyEconomy {
             }
             economy.startNewDay(); // trading post: new daily limits (step 11)
         }
-        TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {} per day",
+        TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {}",
                 days, villages, produced, totalGdp);
     }
 }

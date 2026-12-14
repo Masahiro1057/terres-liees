@@ -248,6 +248,15 @@ public final class VillageDebugCommand {
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
+        if (economy.isLastDayGdpChecked()) {
+            long incomeGdp = economy.getLastDayIncomeGdp();
+            long gap = economy.getLastDayGdp() - incomeGdp;
+            lines.add("Contrôle du PIB : production " + economy.getLastDayGdp() + " / revenus " + incomeGdp
+                    + " (producteurs " + economy.getLastDayProducerIncome() + " + marge du trésor "
+                    + economy.getLastDayTreasuryMargin() + ") -> " + (gap == 0 ? "OK" : "ÉCART de " + gap));
+        } else {
+            lines.add("Contrôle du PIB : pas encore fait (aucun jour passé depuis l'étape 12)");
+        }
         lines.add("Salaires du dernier jour : " + economy.getLastDaySalariesPaid() + " payés (dont "
                 + economy.getLastDayProductionPurchases() + " d'achats de production), "
                 + economy.getLastDaySalariesUnpaid() + " impayés ; dépenses des villageois : "

@@ -43,6 +43,10 @@ public class VillageEconomy {
     /** GDP and taxes of the last processed day (phase 2, step 7). */
     private long lastDayGdp;
     private long lastDayTaxes;
+    /** GDP check of the last day (step 12): whether it ran, producers' income and the treasury's margin. */
+    private boolean lastDayGdpChecked;
+    private long lastDayProducerIncome;
+    private long lastDayTreasuryMargin;
     /** Virtual wallet of each citizen (MineColonies citizen id -> money). Empty wallets are not stored. */
     private final Map<Integer, Long> wallets = new LinkedHashMap<>();
     /** Salaries of the last processed day (phase 2, step 8). */
@@ -193,6 +197,32 @@ public class VillageEconomy {
         lastDayGdp = gdp;
         lastDayTaxes = taxes;
         onChange.run();
+    }
+
+    /** Remembers the income side of the last day's GDP check (step 12). */
+    void recordGdpCheck(long producerIncome, long treasuryMargin) {
+        lastDayGdpChecked = true;
+        lastDayProducerIncome = producerIncome;
+        lastDayTreasuryMargin = treasuryMargin;
+        onChange.run();
+    }
+
+    /** False until a day ran with the GDP check (new village, test village, or a save from before step 12). */
+    public boolean isLastDayGdpChecked() {
+        return lastDayGdpChecked;
+    }
+
+    public long getLastDayProducerIncome() {
+        return lastDayProducerIncome;
+    }
+
+    public long getLastDayTreasuryMargin() {
+        return lastDayTreasuryMargin;
+    }
+
+    /** GDP of the last day measured by incomes: producers' income + treasury margin. */
+    public long getLastDayIncomeGdp() {
+        return Math.addExact(lastDayProducerIncome, lastDayTreasuryMargin);
     }
 
     // --- Wallets and salaries ---
@@ -488,6 +518,9 @@ public class VillageEconomy {
         tag.putBoolean("resourcesAnalyzed", resourcesAnalyzed);
         tag.putLong("lastDayGdp", lastDayGdp);
         tag.putLong("lastDayTaxes", lastDayTaxes);
+        tag.putBoolean("lastDayGdpChecked", lastDayGdpChecked);
+        tag.putLong("lastDayProducerIncome", lastDayProducerIncome);
+        tag.putLong("lastDayTreasuryMargin", lastDayTreasuryMargin);
 
         ListTag walletList = new ListTag();
         wallets.forEach((citizenId, money) -> {
@@ -551,6 +584,9 @@ public class VillageEconomy {
         economy.resourcesAnalyzed = tag.getBoolean("resourcesAnalyzed");
         economy.lastDayGdp = tag.getLong("lastDayGdp");
         economy.lastDayTaxes = tag.getLong("lastDayTaxes");
+        economy.lastDayGdpChecked = tag.getBoolean("lastDayGdpChecked");
+        economy.lastDayProducerIncome = tag.getLong("lastDayProducerIncome");
+        economy.lastDayTreasuryMargin = tag.getLong("lastDayTreasuryMargin");
 
         for (Tag element : tag.getList("wallets", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;

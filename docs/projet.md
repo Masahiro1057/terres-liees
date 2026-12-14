@@ -35,7 +35,7 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 - Environnement NeoForge 1.21.1 + Java 21 + IntelliJ installé.
 - MineColonies et ses 4 dépendances ajoutés, le jeu se lance.
 
-### Phase 2 – Cœur économique ⏳ PHASE EN COURS
+### Phase 2 – Cœur économique ✅ TERMINÉE
 
 **Objectif** : chaque village a une économie chiffrée (trésor, production, PIB) et le joueur peut commercer avec lui.
 
@@ -75,15 +75,19 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
       - Taux de change : 1 émeraude = 10 unités du trésor. Ce qui ne fait pas une émeraude entière reste en crédit du joueur dans ce village, utilisé en premier au prochain achat.
       - Limites : le village garde 10 % de chaque stock ; chaque joueur achète au maximum 25 % du stock d'une ressource par jour ; le village n'achète que tant qu'il garde 50 % de son trésor du début de la journée (jamais négatif).
       - Le village n'achète que ses propres ressources (stock, production, terres) et les objets dont la valeur est configurée explicitement ; jamais les objets qui n'ont que la valeur par défaut, ni les émeraudes.
-12. **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
+12. ✅ **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
+    - Contrôle une fois par jour de jeu (et avec `/terresliees runday`), écart toléré 0 (tout est en nombres entiers). Les jours manqués sont rejoués un par un, en entier.
+    - PIB par les revenus = revenu des producteurs (paie de production due, payée ou non, aide au revenu minimum comprise) + marge du trésor (valeur de ce qui est entré en stock − prix d'achat par la règle du prix intérieur − aides au revenu minimum). Chaque terme vient d'un mouvement enregistré dans la journée, aucun n'est calculé comme « le reste ».
+    - Restent hors du PIB, comme des transferts : impôts, salaires des métiers non producteurs, loyer, nourriture et dépenses des ménages, échanges avec le joueur et entre villages.
+    - Résultat dans `/terresliees village <village> info` (OK ou écart), avertissement WARN dans les logs en cas d'écart.
 
 **Critères de fin de phase 2** :
 
-- [ ] Une commande de debug affiche le trésor, les stocks, la spécialité et le PIB d'un village.
-- [ ] Le trésor évolue correctement sur plusieurs jours de jeu.
-- [ ] Le joueur peut acheter et vendre au comptoir contre des émeraudes.
-- [ ] Les deux calculs du PIB donnent le même résultat.
-- [ ] Tous les réglages sont dans la configuration.
+- [x] Une commande de debug affiche le trésor, les stocks, la spécialité et le PIB d'un village.
+- [x] Le trésor évolue correctement sur plusieurs jours de jeu.
+- [x] Le joueur peut acheter et vendre au comptoir contre des émeraudes.
+- [x] Les deux calculs du PIB donnent le même résultat.
+- [x] Tous les réglages sont dans la configuration.
 
 ### Phase 3 – Monde vivant
 
@@ -172,6 +176,11 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 
 - Raisons : épuisement de la ressource, marché saturé chez les voisins, choix du gouverneur, découverte d'un gisement ou nouvel âge technologique.
 - Délai minimum d'environ une saison de jeu entre deux changements, et un coût de reconversion.
+
+**Impôts prélevés sur les revenus**
+
+- Aujourd'hui (étape 7), les impôts du jour (un pourcentage du PIB) sont déposés dans le trésor sans être pris à personne : c'est de l'argent créé.
+- Plus tard, ils devront être prélevés sur les revenus (par exemple sur la paie des producteurs et les salaires), pour devenir un vrai transfert. Le contrôle du PIB (étape 12) les laisse déjà de côté, comme un transfert : il n'aura pas à changer.
 
 ## 4. Idées à valider (ne pas coder sans accord)
 

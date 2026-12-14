@@ -177,6 +177,22 @@ public final class ProductionRules {
         return pay;
     }
 
+    /**
+     * Total aid paid by the treasury to raise producers to the minimum daily income: for each producer below it,
+     * the difference. Recorded for the GDP check (step 12): it raises producers' income and lowers the treasury's
+     * margin by the same amount.
+     */
+    public static long minimumIncomeTopUps(Map<Integer, Long> productionPay) {
+        long minimum = Config.MIN_PRODUCER_INCOME.get();
+        long total = 0;
+        for (long pay : productionPay.values()) {
+            if (pay < minimum) {
+                total = Math.addExact(total, minimum - pay);
+            }
+        }
+        return total;
+    }
+
     /** Raises every producer's pay to at least the minimum daily income (config: salaries.minProducerIncome). */
     public static Map<Integer, Long> withMinimumIncome(Map<Integer, Long> productionPay) {
         long minimum = Config.MIN_PRODUCER_INCOME.get();
