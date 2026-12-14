@@ -20,7 +20,7 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 
 | Commande | Description |
 | --- | --- |
-| `/terresliees village <village> info` | Fiche complète : nom, trésor, PIB et impôts du dernier jour, contrôle du PIB (PIB par la production / PIB par les revenus, avec le revenu des producteurs et la marge du trésor, puis « OK » ou « ÉCART de … »), salaires du dernier jour (dont achats de production), dépenses des villageois, épargne totale, spécialité et niveau, comptoir de commerce (niveau et nombre de marchands, mis à jour après chaque construction ou amélioration et à chaque passage du jour), crédit total des joueurs au comptoir et budget que le village peut encore dépenser aujourd'hui pour acheter aux joueurs, échanges débloqués, stocks, productions, ressources naturelles (15 premières). |
+| `/terresliees village <village> info` | Fiche complète : nom, gouverneur (nom, personnalité, priorité), trésor, PIB et impôts du dernier jour, contrôle du PIB (PIB par la production / PIB par les revenus, avec le revenu des producteurs et la marge du trésor, puis « OK » ou « ÉCART de … »), salaires du dernier jour (dont achats de production), dépenses des villageois, épargne totale, spécialité et niveau, comptoir de commerce (niveau et nombre de marchands, mis à jour après chaque construction ou amélioration et à chaque passage du jour), crédit total des joueurs au comptoir et budget que le village peut encore dépenser aujourd'hui pour acheter aux joueurs, échanges débloqués, stocks, productions, ressources naturelles (15 premières). |
 | `/terresliees village <village> workers` | Ouvriers producteurs : métier, spécialité, coefficient d'outil (ou « SANS OUTIL »), nourriture en %, production par jour. *Colonie réelle uniquement.* |
 | `/terresliees village <village> prices` | Marché du village : pour chaque ressource en stock, produite ou demandée, le stock et le stock de référence, la demande moyenne par jour, le multiplicateur de prix (de x0,50 à x1,50) et les prix intérieur et d'export du village. |
 | `/terresliees village <village> citizens` | Tous les habitants : métier (ou « sans emploi », « enfant »), paie du jour (« payé à la production » pour les producteurs, sinon « salaire »), logé ou non, épargne. *Colonie réelle uniquement.* |
@@ -36,6 +36,11 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 | `/terresliees village <village> stock remove <objet> <quantité>` | Retire une ressource des stocks. Refusé s'il n'y en a pas assez. |
 | `/terresliees village <village> level <1-3>` | Force le niveau de spécialité. Il remonte tout seul si la colonie est assez grande. |
 | `/terresliees village <village> specialty <spécialité>` | Force la spécialité : `NONE`, `WOOD`, `ORE`, `FISHING` ou `CONSTRUCTION`. |
+| `/terresliees village <village> governor` | Fiche du gouverneur : nom, traits de 0 à 100 (ambition, prudence, générosité, agressivité), priorité et personnalité (déduite des traits). |
+| `/terresliees village <village> governor reroll` | Remplace le gouverneur par un nouveau, tiré au hasard. |
+| `/terresliees village <village> governor rename <nom>` | Renomme le gouverneur. |
+| `/terresliees village <village> governor trait <trait> <0-100>` | Change un trait : `ambition`, `prudence`, `generosity` ou `aggressiveness`. La personnalité est recalculée. |
+| `/terresliees village <village> governor priority <priorité>` | Change la priorité : `wealth` (richesse), `power` (puissance), `knowledge` (savoir) ou `wellbeing` (bien-être). |
 | `/terresliees village <village> analyze` | Relance l'analyse du terrain autour de la colonie (utile après un changement de configuration). Refusée si les chunks ne sont pas chargés. *Colonie réelle uniquement.* |
 
 Les **productions** ne se modifient pas à la main : elles sont recalculées à partir des ouvriers, de leurs outils et de leur nourriture.

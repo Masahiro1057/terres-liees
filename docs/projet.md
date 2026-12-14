@@ -89,23 +89,37 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 - [x] Les deux calculs du PIB donnent le même résultat.
 - [x] Tous les réglages sont dans la configuration.
 
-### Phase 3 – Monde vivant
+### Phase 3 – Monde vivant ⏳ PHASE EN COURS
 
 **Objectif** : les villages ont des dirigeants, une population qui vit et se déplace, et des relations entre eux.
 
-1. Gouverneurs : traits de 0 à 100 (ambition, prudence, générosité, agressivité), une priorité (richesse, puissance, savoir, bien-être), une mémoire des relations, vieillissement et successeur.
-2. Âge des villageois : environ 60 ans de jeu (1 an = 10 jours Minecraft), trois âges (enfant, adulte, ancien), immortalité possible en configuration.
-3. Bien-être : nourriture, logement, sécurité, travail, salaire.
-4. Migrations : départ si bien-être trop bas, petite chance de départ même en village stable, arrivée par l'auberge (qui devient le point d'arrivée des migrants), génétique simple (traits hérités).
-5. Relations : jauge par paire de villages (allié, neutre, tendu, embargo, conflit), réputation du joueur auprès de chaque village.
-6. Décisions par règles à scores (pas de vraie IA), personnalités du chef (loyal, opportuniste, prudent).
-7. Contrats d'approvisionnement à durée fixe, avec pénalités en cas de rupture.
-8. Journaux et messagers : nouvelles retardées selon la distance, journal quotidien à l'auberge ou au comptoir.
-9. Limites de croissance : freins naturels + plafond configurable (hameau 30, bourg 80, ville 150 habitants).
-10. Autonomie ou commerce :
+Principes : tout est en données dans la fiche du village, calculé une fois par jour de jeu, règles dans des classes séparées testées par GameTests, tous les chiffres dans la configuration. Les étapes qui modifient de vrais villageois MineColonies (4 et 10b) viennent après des étapes « décision seule » et sont désactivables en configuration (activées par défaut).
+
+1. ✅ **Gouverneur (fiche)** : chaque village a un gouverneur, tiré au hasard à sa création (bornes réglables) : nom, traits de 0 à 100 (ambition, prudence, générosité, agressivité), une priorité (richesse, puissance, savoir, bien-être) et une personnalité (loyal, opportuniste, prudent) déduite des traits. Affiché et modifiable par commande de debug. Pas encore d'effet sur le jeu.
+2. **Calendrier et succession** : 1 an = 10 jours Minecraft (réglable). Le gouverneur commence adulte (25 à 45 ans, réglable), vieillit, et entre dans la tranche de risque de mort de vieillesse à partir de 60 ans (réglable), comme les villageois. Son successeur hérite de ses traits à une variation près (génétique simple). Immortalité possible en configuration.
+3. **Âge des villageois (données)** : MineColonies ne connaît pas les années, donc l'âge est suivi par l'addon (date de naissance de chaque villageois ; âge tiré au hasard pour ceux qui existent déjà). Trois âges : enfant, adulte, ancien. Les anciens produisent moins (coefficient réglable).
+4. **Mort de vieillesse** : à partir de 60 ans (réglable), chance de mourir chaque jour ; le villageois est retiré par MineColonies et son épargne revient au trésor. Activée par défaut, désactivable en configuration.
+5. **Bien-être** : score de 0 à 100 par village, calculé chaque jour, à partir des besoins concrets : nourriture, logement, emploi, santé et sécurité, salaire par rapport aux dépenses (poids réglables).
+6. **Relations et réputation** : jauge de −100 à +100 par paire de villages, avec 5 états selon des seuils réglables (allié, neutre, tendu, embargo, conflit) ; retour lent vers neutre ; l'embargo bloque les échanges entre les deux villages. Réputation du joueur auprès de chaque village.
+   - **Villages connus** : dès sa création, un village connaît automatiquement ses 2 ou 3 voisins les plus proches dans un rayon réglable, pour commercer et évoluer sans attendre. La découverte de villages plus lointains viendra plus tard avec les explorateurs et les caravanes.
+7. **Contrats d'approvisionnement** à durée fixe, entre villages qui se connaissent : vendeur, acheteur, ressource, quantité par jour, prix fixé à la signature, durée, pénalité. Exécutés chaque jour par `VillageTrade` (sans créer d'argent) ; en phase 3 la livraison est immédiate (ou retardée selon la distance), les vraies caravanes viendront en phase 4. Défaut de livraison ou de paiement : pénalité et baisse de la relation ; défauts répétés : rupture. Les villages de test peuvent signer des contrats et avoir des relations (pas d'âges, de migrations ni de bien-être).
+8. **Décisions des gouverneurs** par règles à scores (pas de vraie IA) : chaque jour, un gouverneur repère ses manques, choisit le meilleur partenaire parmi les villages connus (spécialité, prix, relation, distance, personnalité) et propose un contrat, que l'autre accepte selon ses propres scores.
+9. **Autonomie ou commerce** :
     - Un village cherche d'abord à couvrir ses besoins de base (forgeron pour les outils, fermes pour la nourriture).
     - L'autonomie coûte des ouvriers et des ressources ; acheter à un voisin spécialisé revient souvent moins cher.
     - Un gouverneur prudent vise l'autonomie, un commerçant mise sur les échanges.
+    - Colonie du joueur : on ne pose jamais de bâtiments à sa place ; on ajuste seulement les importations et les réserves.
+    - Villages autonomes (sans joueur) : ils pourront lancer eux-mêmes leurs ordres de construction et d'amélioration MineColonies selon leurs ressources et leur trésor. *À préciser à l'étape 9 : comment distinguer la colonie du joueur d'un village autonome (dans MineColonies, toute colonie a un propriétaire).*
+10. **Migrations** :
+    - 10a, décision seule : chance de départ chaque jour, plus forte si le bien-être est bas, petite même dans un village stable ; destination choisie selon le bien-être, les relations et la distance ; affiché et noté dans le journal.
+    - 10b, migrations réelles : le villageois quitte sa colonie et arrive comme visiteur à l'auberge du village d'arrivée (l'auberge devient le point d'arrivée des migrants), avec ses compétences et ses traits (génétique simple). Activées par défaut, désactivables en configuration.
+    - Seuil d'activation : départs comme arrivées ne s'activent pour un village qu'une fois qu'il a atteint le rang de hameau (30 habitants, réglable), pour protéger les colonies naissantes.
+    - Meilleur accueil : un migrant venant d'un village Terres Liées a bien plus de chances d'être recruté à l'arrivée (coût réduit ou intégration prioritaire s'il y a de la place) que les visiteurs ordinaires de MineColonies.
+11. **Limites de croissance** : rangs selon la population, avec des seuils minimum réglables : hameau à partir de 30 habitants (les migrations s'activent), bourg à partir de 80, ville à partir de 150 ; le plafond d'un rang est le seuil du rang suivant (plafond réglable pour la ville), pour qu'un hameau de 30 habitants puisse accueillir des arrivants. Près du plafond de son rang, le bien-être baisse : cela traduit la saturation des infrastructures du rang. *Le passage d'un rang au suivant (infrastructures nécessaires) est à préciser à l'étape 11.*
+12. **Journaux et messagers** : journal d'événements par village (contrats signés ou rompus, mort d'un gouverneur, migrations, changements de relation), nouvelles retardées selon la distance, consultable au comptoir.
+13. **Contrôle de fin de phase** : vérifier les critères ci-dessous.
+
+Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migrations) sont calculées une fois par jour de jeu, comme l'économie.
 
 **Critères de fin** : deux villages commercent entre eux par contrat, leurs relations évoluent, des villageois migrent de l'un à l'autre.
 
@@ -176,6 +190,15 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 
 - Raisons : épuisement de la ressource, marché saturé chez les voisins, choix du gouverneur, découverte d'un gisement ou nouvel âge technologique.
 - Délai minimum d'environ une saison de jeu entre deux changements, et un coût de reconversion.
+
+**Architecture du commerce : comptoir central et pôles logistiques**
+
+- Le comptoir de commerce (niveaux 1 à 5) reste la place commerciale centrale du village : c'est là que se font les échanges et que partent et arrivent les caravanes.
+- Les transports spécialisés sont des bâtiments séparés, des pôles logistiques : le port maritime pour les bateaux, la gare ferroviaire pour les trains. Ils ne remplacent pas le comptoir : ils l'alimentent, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
+
+**Divertissements**
+
+- Plus tard, les divertissements (fêtes, taverne, spectacles…) s'ajouteront aux besoins concrets dans le calcul du bien-être (étape 5 de la phase 3).
 
 **Impôts prélevés sur les revenus**
 

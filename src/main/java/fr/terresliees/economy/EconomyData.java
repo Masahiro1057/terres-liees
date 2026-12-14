@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
+import fr.terresliees.governor.GovernorRules;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -53,6 +54,7 @@ public class EconomyData extends SavedData {
         if (economy == null) {
             economy = new VillageEconomy(id, VillageNames.pick(random, usedNames()), this::setDirty);
             economy.deposit(Config.STARTING_TREASURY.get());
+            economy.setGovernor(GovernorRules.generate(random));
             villages.put(id, economy);
             setDirty();
         }
@@ -130,6 +132,10 @@ public class EconomyData extends SavedData {
         for (VillageEconomy economy : data.villages.values()) {
             if (economy.getName().isBlank()) {
                 economy.setName(VillageNames.pick(data.random, data.usedNames()));
+            }
+            // Villages saved before governors existed (phase 3) get one now.
+            if (economy.getGovernor() == null) {
+                economy.setGovernor(GovernorRules.generate(data.random));
             }
         }
         return data;

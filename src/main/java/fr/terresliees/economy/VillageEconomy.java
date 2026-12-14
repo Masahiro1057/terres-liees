@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import fr.terresliees.governor.Governor;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -56,6 +57,8 @@ public class VillageEconomy {
     private long lastDayHouseholdPayments;
     /** Part of the salaries paid to producers for their goods, at the domestic price (step 9). */
     private long lastDayProductionPurchases;
+    /** The village's governor (phase 3); null only until EconomyData gives it one. */
+    private Governor governor;
     /** Level of the village's trading post (0: none), the highest if there are several (step 11). */
     private int tradingPostLevel;
     /** Number of merchants the trading post can host, from its level (step 11). */
@@ -289,6 +292,18 @@ public class VillageEconomy {
         lastDaySalariesUnpaid = unpaid;
         lastDayHouseholdPayments = householdPayments;
         lastDayProductionPurchases = productionPurchases;
+        onChange.run();
+    }
+
+    // --- Governor (phase 3, step 1) ---
+
+    public Governor getGovernor() {
+        return governor;
+    }
+
+    /** Replaces the governor (a Governor is immutable: build a changed copy and set it). */
+    public void setGovernor(Governor governor) {
+        this.governor = governor;
         onChange.run();
     }
 
@@ -534,6 +549,9 @@ public class VillageEconomy {
         tag.putLong("lastDaySalariesUnpaid", lastDaySalariesUnpaid);
         tag.putLong("lastDayHouseholdPayments", lastDayHouseholdPayments);
         tag.putLong("lastDayProductionPurchases", lastDayProductionPurchases);
+        if (governor != null) {
+            tag.put("governor", governor.save());
+        }
         tag.putInt("tradingPostLevel", tradingPostLevel);
         tag.putInt("merchantCapacity", merchantCapacity);
         ListTag credits = new ListTag();
@@ -596,6 +614,9 @@ public class VillageEconomy {
         economy.lastDaySalariesUnpaid = tag.getLong("lastDaySalariesUnpaid");
         economy.lastDayHouseholdPayments = tag.getLong("lastDayHouseholdPayments");
         economy.lastDayProductionPurchases = tag.getLong("lastDayProductionPurchases");
+        if (tag.contains("governor")) {
+            economy.governor = Governor.load(tag.getCompound("governor"));
+        }
         economy.tradingPostLevel = tag.getInt("tradingPostLevel");
         economy.merchantCapacity = tag.getInt("merchantCapacity");
         for (Tag element : tag.getList("playerCredits", Tag.TAG_COMPOUND)) {

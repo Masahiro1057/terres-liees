@@ -1,5 +1,10 @@
 package fr.terresliees.command;
 
+import fr.terresliees.governor.Governor;
+import fr.terresliees.governor.GovernorRules;
+import fr.terresliees.governor.Priority;
+import fr.terresliees.governor.Trait;
+import net.minecraft.util.RandomSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -61,6 +66,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * actions: info | workers | citizens | prices | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
+ *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
  * /terresliees runday   runs one day of economy for every village now
  * /terresliees value &lt;item&gt;   base value of an item and the config entry it comes from
@@ -85,6 +91,10 @@ public final class VillageDebugCommand {
             Component.literal("Impossible : un village de test n'a pas de colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
+    private static final DynamicCommandExceptionType UNKNOWN_TRAIT = new DynamicCommandExceptionType(
+            name -> Component.literal("Trait inconnu : " + name + " (ambition, prudence, generosity, aggressiveness)"));
+    private static final DynamicCommandExceptionType UNKNOWN_PRIORITY = new DynamicCommandExceptionType(
+            name -> Component.literal("Priorité inconnue : " + name + " (wealth, power, knowledge, wellbeing)"));
     private static final int MAX_RESOURCES_SHOWN = 15;
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
@@ -188,7 +198,25 @@ public final class VillageDebugCommand {
                         .then(Commands.argument("specialty", StringArgumentType.word())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
-                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))));
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("governor")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGovernor))
+                        .then(Commands.literal("reroll")
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::rerollGovernor)))
+                        .then(Commands.literal("rename")
+                                .then(Commands.argument("governorName", StringArgumentType.greedyString())
+                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::renameGovernor))))
+                        .then(Commands.literal("trait")
+                                .then(Commands.argument("trait", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                Arrays.stream(Trait.values()).map(t -> t.name().toLowerCase(Locale.ROOT)), builder))
+                                        .then(Commands.argument("value", IntegerArgumentType.integer(Governor.MIN_TRAIT, Governor.MAX_TRAIT))
+                                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setGovernorTrait)))))
+                        .then(Commands.literal("priority")
+                                .then(Commands.argument("priority", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                Arrays.stream(Priority.values()).map(p -> p.name().toLowerCase(Locale.ROOT)), builder))
+                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setGovernorPriority)))));
     }
 
     private static int run(CommandContext<CommandSourceStack> context, VillageResolver resolver, VillageAction action)
@@ -245,6 +273,7 @@ public final class VillageDebugCommand {
     private static int showInfo(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         List<String> lines = new ArrayList<>();
         lines.add("=== " + economy.getName() + " (" + economy.getId() + ") ===");
+        lines.add("Gouverneur : " + describeGovernor(economy.getGovernor()));
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
@@ -414,6 +443,70 @@ public final class VillageDebugCommand {
         economy.setSpecialtyLevel(IntegerArgumentType.getInteger(context, "level"));
         return reply(context, "Niveau : " + economy.getSpecialtyLevel()
                 + " (il remontera tout seul si la colonie est assez grande)");
+    }
+
+    // --- Governor (phase 3, step 1) ---
+
+    private static String describeGovernor(Governor governor) {
+        return governor.name() + " (" + GovernorRules.personality(governor).label()
+                + ", priorité " + governor.priority().label() + ")";
+    }
+
+    private static int showGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        Governor governor = economy.getGovernor();
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Gouverneur de " + economy.getName() + " ===");
+        lines.add("Nom : " + governor.name());
+        StringBuilder traits = new StringBuilder("Traits :");
+        for (Trait trait : Trait.values()) {
+            traits.append(' ').append(trait.label()).append(' ').append(governor.trait(trait))
+                    .append(trait.ordinal() < Trait.values().length - 1 ? "," : "");
+        }
+        lines.add(traits.toString());
+        lines.add("Priorité : " + governor.priority().label());
+        lines.add("Personnalité : " + GovernorRules.personality(governor).label());
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return 1;
+    }
+
+    private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        economy.setGovernor(GovernorRules.generate(RandomSource.create()));
+        return reply(context, "Nouveau gouverneur : " + describeGovernor(economy.getGovernor()));
+    }
+
+    private static int renameGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        String name = StringArgumentType.getString(context, "governorName").trim();
+        if (name.isEmpty()) {
+            throw EMPTY_NAME.create();
+        }
+        economy.setGovernor(economy.getGovernor().withName(name));
+        return reply(context, "Gouverneur : " + describeGovernor(economy.getGovernor()));
+    }
+
+    private static int setGovernorTrait(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        String name = StringArgumentType.getString(context, "trait");
+        Trait trait;
+        try {
+            trait = Trait.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw UNKNOWN_TRAIT.create(name);
+        }
+        int value = IntegerArgumentType.getInteger(context, "value");
+        economy.setGovernor(economy.getGovernor().withTrait(trait, value));
+        return reply(context, trait.label() + " : " + value + " -> " + describeGovernor(economy.getGovernor()));
+    }
+
+    private static int setGovernorPriority(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        String name = StringArgumentType.getString(context, "priority");
+        Priority priority = Priority.fromName(name.toUpperCase(Locale.ROOT));
+        if (priority == null) {
+            throw UNKNOWN_PRIORITY.create(name);
+        }
+        economy.setGovernor(economy.getGovernor().withPriority(priority));
+        return reply(context, "Gouverneur : " + describeGovernor(economy.getGovernor()));
     }
 
     private static int setSpecialty(CommandContext<CommandSourceStack> context, VillageEconomy economy)

@@ -369,6 +369,41 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Governors (phase 3, step 1) ---
+
+    static {
+        BUILDER.comment("Governors: each village has one, drawn at random when the village is created.").push("governors");
+    }
+
+    public static final ModConfigSpec.IntValue GOVERNOR_TRAIT_MIN = BUILDER
+            .comment("Lowest value of a governor's traits (ambition, prudence, generosity, aggressiveness) when drawn.")
+            .defineInRange("traitMin", 0, 0, 100);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_TRAIT_MAX = BUILDER
+            .comment("Highest value of a governor's traits when drawn.")
+            .defineInRange("traitMax", 100, 0, 100);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_PRIORITY_RANDOMNESS = BUILDER
+            .comment("The priority follows the matching trait (wealth: ambition, power: aggressiveness, knowledge:",
+                    "prudence, well-being: generosity) plus a random bonus from 0 to this value. 0: always the highest trait.")
+            .defineInRange("priorityRandomness", 30, 0, 100);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_CAUTIOUS_MIN_PRUDENCE = BUILDER
+            .comment("A governor is cautious if its prudence is at least this, and at least its ambition.")
+            .defineInRange("cautiousMinPrudence", 60, 0, 100);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_OPPORTUNIST_MIN_AMBITION = BUILDER
+            .comment("Otherwise it is an opportunist if its ambition is at least this...")
+            .defineInRange("opportunistMinAmbition", 60, 0, 100);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_OPPORTUNIST_MAX_GENEROSITY = BUILDER
+            .comment("...and its generosity below this. Otherwise it is loyal.")
+            .defineInRange("opportunistMaxGenerosity", 50, 0, 101);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

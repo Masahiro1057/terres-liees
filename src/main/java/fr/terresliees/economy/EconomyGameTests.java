@@ -1,5 +1,8 @@
 package fr.terresliees.economy;
 
+import net.minecraft.nbt.Tag;
+import fr.terresliees.governor.Priority;
+import fr.terresliees.governor.Governor;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -668,6 +671,29 @@ public final class EconomyGameTests {
     // --- Saving (step 2) ---
 
     @GameTest(template = EMPTY)
+    public static void everyVillageHasAGovernor(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Valbrume");
+        if (village.getGovernor() == null) {
+            helper.fail("new village without a governor");
+            return;
+        }
+        // A save from before phase 3 has no governor: the village gets one when loaded.
+        var registries = helper.getLevel().registryAccess();
+        CompoundTag saved = data.save(new CompoundTag(), registries);
+        for (Tag element : saved.getList("villages", Tag.TAG_COMPOUND)) {
+            ((CompoundTag) element).remove("governor");
+        }
+        EconomyData loaded = EconomyData.load(saved, registries);
+        VillageEconomy copy = loaded.get(village.getId()).orElseThrow();
+        if (copy.getGovernor() == null) {
+            helper.fail("old village still without a governor after loading");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
     public static void saveAndLoadKeepEverything(GameTestHelper helper) {
         EconomyData data = new EconomyData();
         VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Valbrume");
@@ -686,6 +712,7 @@ public final class EconomyGameTests {
         village.recordSale(OAK_LOG, 3);
         village.setTradingPost(3, 4);
         village.recordGdpCheck(150, 42);
+        village.setGovernor(new Governor("Aldric Fontaine", 70, 20, 40, 90, Priority.POWER));
         village.setPlayerCredit(PLAYER, 7);
         village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
@@ -698,6 +725,7 @@ public final class EconomyGameTests {
             return;
         }
         check(helper, "Valbrume", copy.getName(), "name");
+        check(helper, village.getGovernor(), copy.getGovernor(), "governor");
         check(helper, village.getTreasury(), copy.getTreasury(), "treasury");
         check(helper, village.getStocks(), copy.getStocks(), "stocks");
         check(helper, village.getProductions(), copy.getProductions(), "productions");
