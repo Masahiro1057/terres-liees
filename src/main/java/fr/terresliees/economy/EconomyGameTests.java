@@ -728,6 +728,8 @@ public final class EconomyGameTests {
         village.setPlayerCredit(PLAYER, 7);
         village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
+        village.setCitizenBirthDay(4, -150);
+        village.markCitizenAgesTracked();
         data.nextCalendarDay();
         data.nextCalendarDay();
 
@@ -751,6 +753,8 @@ public final class EconomyGameTests {
         check(helper, 1L, copy.getLastDayTaxes(), "taxes");
         check(helper, 12L, loaded.getLastProcessedDay(), "last processed day");
         check(helper, 2L, loaded.getCalendarDay(), "calendar");
+        check(helper, village.getCitizenBirthDays(), copy.getCitizenBirthDays(), "citizens' birth days");
+        check(helper, true, copy.areCitizenAgesTracked(), "ages tracked");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");

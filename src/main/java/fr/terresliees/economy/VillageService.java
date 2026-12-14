@@ -2,6 +2,8 @@ package fr.terresliees.economy;
 
 import fr.terresliees.building.BuildingTradingPost;
 import fr.terresliees.building.TradingPostRules;
+import fr.terresliees.population.AgeGroup;
+import fr.terresliees.population.AgeRules;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -80,6 +82,7 @@ public final class VillageService {
             economy.setSpecialty(SpecialtyRules.chooseSpecialty(economy.getNaturalResources()));
         }
         updateLevel(colony, economy);
+        syncAges(colony, economy);
         updateProductions(colony, economy);
         updateTradingPost(colony, economy);
         return economy;
@@ -102,7 +105,7 @@ public final class VillageService {
     /** Recomputes the village's daily productions from the colony's current workers, their tools and food. */
     public static void updateProductions(IColony colony, VillageEconomy economy) {
         Map<Specialty, Long> unitsBySpecialty = new EnumMap<>(Specialty.class);
-        for (WorkerOutput worker : workerOutputs(colony)) {
+        for (WorkerOutput worker : workerOutputs(colony, economy)) {
             unitsBySpecialty.merge(worker.specialty(), worker.units(), Long::sum);
         }
         List<Production> productions = ProductionRules.computeProductions(economy.getNaturalResources(), unitsBySpecialty);
@@ -112,10 +115,34 @@ public final class VillageService {
     }
 
     /**
-     * One entry per citizen whose job produces resources (config: production.jobSpecialties), with what
-     * it produces per day given its tool and how well fed it is.
+     * Gives every citizen of the colony an age on the mod's calendar (phase 3, step 3, see AgeRules.syncAges).
+     * Run by getOrCreate: every day, on MineColonies' citizen-added event and before each debug command.
      */
-    public static List<WorkerOutput> workerOutputs(IColony colony) {
+    public static void syncAges(IColony colony, VillageEconomy economy) {
+        List<AgeRules.CitizenStatus> citizens = new ArrayList<>();
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            citizens.add(new AgeRules.CitizenStatus(citizen.getId(), citizen.isChild()));
+        }
+        AgeRules.syncAges(economy, citizens, today(colony), colony.getWorld().getRandom());
+    }
+
+    /** Today on the mod's calendar (phase 3, step 2). */
+    public static long today(IColony colony) {
+        return EconomyData.get(colony.getWorld().getServer()).getCalendarDay();
+    }
+
+    /** Age group of a citizen (phase 3, step 3); an adult if its age is not known yet. */
+    public static AgeGroup ageGroup(ICitizenData citizen, VillageEconomy economy, long today) {
+        Long birthDay = economy.getCitizenBirthDay(citizen.getId());
+        return AgeRules.group(citizen.isChild(), birthDay == null ? 0 : AgeRules.ageYears(birthDay, today));
+    }
+
+    /**
+     * One entry per citizen whose job produces resources (config: production.jobSpecialties), with what
+     * it produces per day given its tool, how well fed it is and its age (elders produce less).
+     */
+    public static List<WorkerOutput> workerOutputs(IColony colony, VillageEconomy economy) {
+        long today = today(colony);
         Map<ResourceLocation, Specialty> jobSpecialties = ProductionRules.jobSpecialties();
         Map<ResourceLocation, TagKey<Item>> jobTools = ProductionRules.jobTools();
         List<WorkerOutput> workers = new ArrayList<>();
@@ -131,8 +158,9 @@ public final class VillageService {
             }
             double toolFactor = ProductionRules.toolFactor(inventoryOf(citizen), jobTools.get(jobId));
             double foodFactor = ProductionRules.foodFactor(citizen.getSaturation());
+            double ageFactor = AgeRules.productionFactor(ageGroup(citizen, economy, today));
             workers.add(new WorkerOutput(citizen.getId(), citizen.getName(), jobId, specialty, toolFactor, foodFactor,
-                    ProductionRules.workerUnits(toolFactor, foodFactor)));
+                    ageFactor, ProductionRules.workerUnits(toolFactor, foodFactor, ageFactor)));
         }
         return workers;
     }
@@ -143,7 +171,7 @@ public final class VillageService {
      * other workers get their job's salary.
      */
     public static List<SalaryRules.CitizenPay> citizenPays(IColony colony, VillageEconomy economy) {
-        List<WorkerOutput> workers = workerOutputs(colony);
+        List<WorkerOutput> workers = workerOutputs(colony, economy);
         Map<Integer, Long> productionPay = ProductionRules.withMinimumIncome(
                 ProductionRules.productionPay(workers, economy.getNaturalResources(), economy));
         return EconomyDay.withProductionPay(citizens(colony, workers), productionPay);

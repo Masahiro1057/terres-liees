@@ -87,9 +87,14 @@ public final class ProductionRules {
         return Math.max(factor, Config.HUNGRY_MIN_FACTOR.get());
     }
 
-    /** Units one worker produces in a day, rounded down to a whole number. */
+    /** Units one worker (not an elder) produces in a day, rounded down to a whole number. */
     public static long workerUnits(double toolFactor, double foodFactor) {
-        return (long) Math.floor(Config.UNITS_PER_WORKER_PER_DAY.getAsInt() * toolFactor * foodFactor);
+        return workerUnits(toolFactor, foodFactor, 1.0);
+    }
+
+    /** Units one worker produces in a day, rounded down; ageFactor is below 1 for elders (phase 3, step 3). */
+    public static long workerUnits(double toolFactor, double foodFactor, double ageFactor) {
+        return (long) Math.floor(Config.UNITS_PER_WORKER_PER_DAY.getAsInt() * toolFactor * foodFactor * ageFactor);
     }
 
     /**

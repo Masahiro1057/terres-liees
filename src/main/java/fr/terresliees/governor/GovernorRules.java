@@ -1,6 +1,7 @@
 package fr.terresliees.governor;
 
 import fr.terresliees.Config;
+import fr.terresliees.population.AgeRules;
 import net.minecraft.util.RandomSource;
 
 /**
@@ -36,21 +37,18 @@ public final class GovernorRules {
      * startAgeMax years (any day of those years).
      */
     public static long newBirthDay(RandomSource random, long today) {
-        int min = Math.min(Config.GOVERNOR_START_AGE_MIN.getAsInt(), Config.GOVERNOR_START_AGE_MAX.getAsInt());
-        int max = Math.max(Config.GOVERNOR_START_AGE_MIN.getAsInt(), Config.GOVERNOR_START_AGE_MAX.getAsInt());
-        int daysPerYear = Config.DAYS_PER_YEAR.getAsInt();
-        long ageInDays = (long) min * daysPerYear + random.nextInt((max - min + 1) * daysPerYear);
-        return today - ageInDays;
+        return AgeRules.randomBirthDay(Config.GOVERNOR_START_AGE_MIN.getAsInt(), Config.GOVERNOR_START_AGE_MAX.getAsInt(),
+                today, random);
     }
 
     /** Birth day that gives exactly this age today (first day of that year of age). */
     public static long birthDayForAge(int years, long today) {
-        return today - (long) years * Config.DAYS_PER_YEAR.getAsInt();
+        return AgeRules.birthDayForAge(years, today);
     }
 
     /** Age in whole years on this day of the calendar (aging.daysPerYear days per year). */
     public static int ageYears(Governor governor, long today) {
-        return (int) Math.floorDiv(today - governor.birthDay(), (long) Config.DAYS_PER_YEAR.getAsInt());
+        return AgeRules.ageYears(governor.birthDay(), today);
     }
 
     /** Chance of dying of old age today, in ten-thousandths, with the config values. */

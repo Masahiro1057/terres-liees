@@ -440,6 +440,22 @@ public class Config {
             .comment("Added to that daily chance for each year past oldAgeStart, in ten-thousandths (10 = 0.1%).")
             .defineInRange("deathChanceIncreasePerYear", 10, 0, 10000);
 
+    public static final ModConfigSpec.IntValue ADULT_AGE = BUILDER
+            .comment("Age (in years) of a villager when MineColonies makes it grow up (MineColonies decides when).")
+            .defineInRange("adultAge", 18, 1, 1000);
+
+    public static final ModConfigSpec.IntValue NEW_ADULT_AGE_MIN = BUILDER
+            .comment("Youngest age (in years) of a villager who arrives as an adult (or was already there before ages existed).")
+            .defineInRange("newAdultAgeMin", 18, 0, 1000);
+
+    public static final ModConfigSpec.IntValue NEW_ADULT_AGE_MAX = BUILDER
+            .comment("Oldest age (in years) of a villager who arrives as an adult.")
+            .defineInRange("newAdultAgeMax", 40, 0, 1000);
+
+    public static final ModConfigSpec.IntValue ELDER_PRODUCTION_PERCENT = BUILDER
+            .comment("Villagers are elders from oldAgeStart. An elder producer makes this percentage of a normal production.")
+            .defineInRange("elderProductionPercent", 70, 0, 100);
+
     public static final ModConfigSpec.BooleanValue IMMORTALITY = BUILDER
             .comment("If true, no one dies of old age.")
             .define("immortality", false);

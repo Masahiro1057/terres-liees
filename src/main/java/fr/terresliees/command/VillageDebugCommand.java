@@ -1,5 +1,8 @@
 package fr.terresliees.command;
 
+import java.util.EnumMap;
+import fr.terresliees.population.AgeRules;
+import fr.terresliees.population.AgeGroup;
 import fr.terresliees.Config;
 import fr.terresliees.governor.GovernorService;
 import fr.terresliees.governor.Governor;
@@ -68,6 +71,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * actions: info | workers | citizens | prices | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
+ *        | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
  * /terresliees runday   runs one day of economy for every village now
@@ -93,6 +97,8 @@ public final class VillageDebugCommand {
             Component.literal("Impossible : un village de test n'a pas de colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
+    private static final DynamicCommandExceptionType UNKNOWN_CITIZEN = new DynamicCommandExceptionType(
+            id -> Component.literal("Habitant inconnu : " + id + " (voir la commande citizens)"));
     private static final DynamicCommandExceptionType UNKNOWN_TRAIT = new DynamicCommandExceptionType(
             name -> Component.literal("Trait inconnu : " + name + " (ambition, prudence, generosity, aggressiveness)"));
     private static final DynamicCommandExceptionType UNKNOWN_PRIORITY = new DynamicCommandExceptionType(
@@ -201,6 +207,11 @@ public final class VillageDebugCommand {
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("citizen")
+                        .then(Commands.argument("citizenId", IntegerArgumentType.integer(0))
+                                .then(Commands.literal("age")
+                                        .then(Commands.argument("years", IntegerArgumentType.integer(0, 1000))
+                                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setCitizenAge))))))
                 .then(Commands.literal("governor")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGovernor))
                         .then(Commands.literal("reroll")
@@ -283,6 +294,17 @@ public final class VillageDebugCommand {
         long today = today(context);
         lines.add("Date : " + describeDate(today));
         lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
+        if (!economy.getCitizenBirthDays().isEmpty()) {
+            Map<AgeGroup, Integer> groups = new EnumMap<>(AgeGroup.class);
+            int adultAge = Config.ADULT_AGE.getAsInt();
+            for (long birthDay : economy.getCitizenBirthDays().values()) {
+                int age = AgeRules.ageYears(birthDay, today);
+                groups.merge(AgeRules.group(age < adultAge, age), 1, Integer::sum);
+            }
+            lines.add("Population : " + groups.getOrDefault(AgeGroup.CHILD, 0) + " enfant(s), "
+                    + groups.getOrDefault(AgeGroup.ADULT, 0) + " adulte(s), "
+                    + groups.getOrDefault(AgeGroup.ELDER, 0) + " ancien(s)");
+        }
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
@@ -363,15 +385,16 @@ public final class VillageDebugCommand {
         Target target = resolver.resolve(context);
         IColony colony = requireColony(target);
         VillageEconomy economy = target.economy();
-        List<WorkerOutput> workers = VillageService.workerOutputs(colony);
+        List<WorkerOutput> workers = VillageService.workerOutputs(colony, economy);
         List<String> lines = new ArrayList<>();
         lines.add("=== Ouvriers producteurs de " + economy.getName() + " : " + workers.size() + " ===");
         for (WorkerOutput worker : workers) {
             String tool = worker.toolFactor() == 0 ? "SANS OUTIL"
                     : String.format(Locale.ROOT, "outil x%.2f", worker.toolFactor());
-            lines.add(String.format(Locale.ROOT, "  - %s (%s, %s) : %s, nourriture %d%% -> %d / jour",
+            String age = worker.ageFactor() < 1 ? String.format(Locale.ROOT, ", ancien %d%%", Math.round(worker.ageFactor() * 100)) : "";
+            lines.add(String.format(Locale.ROOT, "  - %s (%s, %s) : %s, nourriture %d%%%s -> %d / jour",
                     worker.citizenName(), worker.job().getPath(), worker.specialty().name(), tool,
-                    Math.round(worker.foodFactor() * 100), worker.units()));
+                    Math.round(worker.foodFactor() * 100), age, worker.units()));
         }
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return workers.size();
@@ -386,10 +409,15 @@ public final class VillageDebugCommand {
         List<SalaryRules.CitizenPay> citizens = VillageService.citizenPays(colony, economy);
         List<String> lines = new ArrayList<>();
         lines.add("=== Habitants de " + economy.getName() + " : " + citizens.size() + " ===");
+        long today = today(context);
         for (SalaryRules.CitizenPay citizen : citizens) {
             String job = citizen.job() == null ? "sans emploi" : citizen.job().getPath();
             String pay = citizen.producer() ? "payé à la production " : "salaire ";
-            lines.add("  - " + citizen.name() + " (" + (citizen.adult() ? job : "enfant") + ") : " + pay
+            Long birthDay = economy.getCitizenBirthDay(citizen.citizenId());
+            String age = birthDay == null ? "âge inconnu" : AgeRules.ageYears(birthDay, today) + " ans, "
+                    + AgeRules.group(!citizen.adult(), AgeRules.ageYears(birthDay, today)).label();
+            lines.add("  - " + citizen.name() + " [" + citizen.citizenId() + "] (" + age + ", "
+                    + (citizen.adult() ? job : "enfant") + ") : " + pay
                     + citizen.salary() + ", " + (citizen.hasHome() ? "logé" : "sans logement")
                     + ", épargne " + economy.getWallet(citizen.citizenId()));
         }
@@ -503,6 +531,19 @@ public final class VillageDebugCommand {
     private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setGovernor(GovernorRules.generate(RandomSource.create(), today(context)));
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    private static int setCitizenAge(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        int citizenId = IntegerArgumentType.getInteger(context, "citizenId");
+        if (economy.getCitizenBirthDay(citizenId) == null) {
+            throw UNKNOWN_CITIZEN.create(citizenId);
+        }
+        int years = IntegerArgumentType.getInteger(context, "years");
+        economy.setCitizenBirthDay(citizenId, AgeRules.birthDayForAge(years, today(context)));
+        String note = years < Config.ADULT_AGE.getAsInt()
+                ? " (s'il est adulte pour MineColonies, il repassera à " + Config.ADULT_AGE.getAsInt() + " ans)" : "";
+        return reply(context, "Habitant " + citizenId + " : " + years + " ans" + note);
     }
 
     private static int forceSuccession(CommandContext<CommandSourceStack> context, VillageEconomy economy) {

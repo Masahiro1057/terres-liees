@@ -97,7 +97,7 @@ Principes : tout est en données dans la fiche du village, calculé une fois par
 
 1. ✅ **Gouverneur (fiche)** : chaque village a un gouverneur, tiré au hasard à sa création (bornes réglables) : nom, traits de 0 à 100 (ambition, prudence, générosité, agressivité), une priorité (richesse, puissance, savoir, bien-être) et une personnalité (loyal, opportuniste, prudent) déduite des traits. Affiché et modifiable par commande de debug. Pas encore d'effet sur le jeu.
 2. ✅ **Calendrier et succession** : 1 an = 10 jours Minecraft (réglable). Le gouverneur commence adulte (25 à 45 ans, réglable), vieillit, et entre dans la tranche de risque de mort de vieillesse à partir de 60 ans (réglable), comme les villageois : 0,25 % de chance par jour à 60 ans, +0,1 % par an au-delà (réglable), soit environ 70 ans de moyenne. Son successeur hérite de ses traits à une variation près (génétique simple). Immortalité possible en configuration.
-3. **Âge des villageois (données)** : MineColonies ne connaît pas les années, donc l'âge est suivi par l'addon (date de naissance de chaque villageois ; âge tiré au hasard pour ceux qui existent déjà). Trois âges : enfant, adulte, ancien. Les anciens produisent moins (coefficient réglable).
+3. ✅ **Âge des villageois (données)** : MineColonies ne connaît pas les années, donc l'âge est suivi par l'addon (date de naissance de chaque villageois ; âge tiré au hasard pour ceux qui existent déjà). Trois âges : enfant, adulte, ancien. Les anciens produisent moins (coefficient réglable).
 4. **Mort de vieillesse** : à partir de 60 ans (réglable), chance de mourir chaque jour ; le villageois est retiré par MineColonies et son épargne revient au trésor. Activée par défaut, désactivable en configuration.
 5. **Bien-être** : score de 0 à 100 par village, calculé chaque jour, à partir des besoins concrets : nourriture, logement, emploi, santé et sécurité, salaire par rapport aux dépenses (poids réglables).
 6. **Relations et réputation** : jauge de −100 à +100 par paire de villages, avec 5 états selon des seuils réglables (allié, neutre, tendu, embargo, conflit) ; retour lent vers neutre ; l'embargo bloque les échanges entre les deux villages. Réputation du joueur auprès de chaque village.
@@ -204,6 +204,21 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 **Gouverneur visible** (pour une phase après la phase 3)
 
 - Afficher physiquement le gouverneur près de l'hôtel de ville quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
+
+**Comptoir de commerce évolutif et dynamique** (pour la phase 4, avec les visuels et les entités physiques)
+
+- Sans commerçant, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 emplacement au niveau 1, jusqu'à 8 au niveau 5.
+- Dès qu'un marchand s'installe (marchand local ou caravane d'un contrat), un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décorations adaptés au type de ressource vendue ou au village partenaire. Le stand disparaît quand le marchand repart.
+
+**Interface joueur dans l'hôtel de ville** (à la fin du développement, après la dernière phase qui apporte des données de gameplay)
+
+- Ne pas la coder tout de suite : l'implémenter une seule fois, à la fin des phases qui alimentent les données du village (fin de la phase 3 ou de la phase 4), pour y intégrer d'un coup toutes les informations utiles (caravanes, ports et gares, régimes politiques, etc.).
+- Un bouton « Terres Liées » dans l'interface de l'hôtel de ville MineColonies ouvre une fenêtre à 4 onglets :
+  - **Économie** : trésor, bilan des recettes et dépenses de la veille, PIB du jour, surplus disponibles et pénuries principales.
+  - **Gouvernance et population** : fiche du gouverneur (nom, âge, personnalité, priorité, traits décrits par des mots et non par des chiffres), rang du village, répartition enfants / adultes / anciens, score de bien-être avec ses 5 jauges (nourriture, logement, sécurité, emploi, salaires).
+  - **Diplomatie et contrats** : villages connus, état des relations, réputation du joueur, contrats en cours et état des migrations.
+  - **Journal** : chronique des événements apportés par les messagers.
+- Données cachées au joueur (moteur interne et commandes d'administration seulement) : contrôle d'équilibre du PIB, probabilités brutes (décès, héritage des traits, scores de décision des gouverneurs), compteurs internes en jours de simulation, informations sur les villages pas encore découverts.
 
 **Divertissements**
 

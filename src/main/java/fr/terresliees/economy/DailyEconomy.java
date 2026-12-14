@@ -63,7 +63,7 @@ public final class DailyEconomy {
             try {
                 // Each missed day is run in full, one after the other: production, taxes, pay, GDP check
                 // (pricing several days at once would round differently from day by day).
-                List<WorkerOutput> workers = VillageService.workerOutputs(colony);
+                List<WorkerOutput> workers = VillageService.workerOutputs(colony, economy);
                 List<SalaryRules.CitizenPay> citizens = VillageService.citizens(colony, workers);
                 for (EconomyDay.Result result : EconomyDay.run(economy, workers, citizens, days)) {
                     produced += result.unitsProduced();

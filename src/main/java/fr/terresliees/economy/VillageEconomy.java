@@ -2,10 +2,12 @@ package fr.terresliees.economy;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import fr.terresliees.governor.Governor;
@@ -57,6 +59,10 @@ public class VillageEconomy {
     private long lastDayHouseholdPayments;
     /** Part of the salaries paid to producers for their goods, at the domestic price (step 9). */
     private long lastDayProductionPurchases;
+    /** Birth day of each citizen on the mod's calendar (phase 3, step 3), by MineColonies citizen id. */
+    private final Map<Integer, Long> citizenBirthDays = new HashMap<>();
+    /** False until the citizens' ages are first set (AgeRules.syncAges): then the citizens already there get ages. */
+    private boolean citizenAgesTracked;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
     private Governor governor;
     /** Level of the village's trading post (0: none), the highest if there are several (step 11). */
@@ -293,6 +299,40 @@ public class VillageEconomy {
         lastDayHouseholdPayments = householdPayments;
         lastDayProductionPurchases = productionPurchases;
         onChange.run();
+    }
+
+    // --- Citizens' ages (phase 3, step 3) ---
+
+    /** Birth day of the citizen on the mod's calendar, or null if unknown. */
+    public Long getCitizenBirthDay(int citizenId) {
+        return citizenBirthDays.get(citizenId);
+    }
+
+    public Map<Integer, Long> getCitizenBirthDays() {
+        return Collections.unmodifiableMap(citizenBirthDays);
+    }
+
+    public void setCitizenBirthDay(int citizenId, long birthDay) {
+        citizenBirthDays.put(citizenId, birthDay);
+        onChange.run();
+    }
+
+    /** Forgets the ages of citizens who are no longer in the village. */
+    public void forgetCitizenAgesExcept(Set<Integer> citizenIds) {
+        if (citizenBirthDays.keySet().retainAll(citizenIds)) {
+            onChange.run();
+        }
+    }
+
+    public boolean areCitizenAgesTracked() {
+        return citizenAgesTracked;
+    }
+
+    public void markCitizenAgesTracked() {
+        if (!citizenAgesTracked) {
+            citizenAgesTracked = true;
+            onChange.run();
+        }
     }
 
     // --- Governor (phase 3, step 1) ---
@@ -552,6 +592,10 @@ public class VillageEconomy {
         if (governor != null) {
             tag.put("governor", governor.save());
         }
+        CompoundTag birthDays = new CompoundTag();
+        citizenBirthDays.forEach((id, day) -> birthDays.putLong(Integer.toString(id), day));
+        tag.put("citizenBirthDays", birthDays);
+        tag.putBoolean("citizenAgesTracked", citizenAgesTracked);
         tag.putInt("tradingPostLevel", tradingPostLevel);
         tag.putInt("merchantCapacity", merchantCapacity);
         ListTag credits = new ListTag();
@@ -617,6 +661,15 @@ public class VillageEconomy {
         if (tag.contains("governor")) {
             economy.governor = Governor.load(tag.getCompound("governor"));
         }
+        CompoundTag birthDays = tag.getCompound("citizenBirthDays");
+        for (String key : birthDays.getAllKeys()) {
+            try {
+                economy.citizenBirthDays.put(Integer.parseInt(key), birthDays.getLong(key));
+            } catch (NumberFormatException e) {
+                // not a citizen id: ignored
+            }
+        }
+        economy.citizenAgesTracked = tag.getBoolean("citizenAgesTracked");
         economy.tradingPostLevel = tag.getInt("tradingPostLevel");
         economy.merchantCapacity = tag.getInt("merchantCapacity");
         for (Tag element : tag.getList("playerCredits", Tag.TAG_COMPOUND)) {
