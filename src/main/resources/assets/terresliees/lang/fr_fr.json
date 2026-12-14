@@ -5,10 +5,9 @@
   "terresliees.gui.tradingpost.merchants": "Marchands : %s",
   "terresliees.gui.tradingpost.trade": "Commerce",
   "terresliees.gui.trade.title": "Comptoir de %s",
-  "terresliees.gui.trade.wallet": "Émeraudes : %s - Crédit : %s - 1 émeraude = %s",
+  "terresliees.gui.trade.wallet": "Ém. : %s | Crédit : %s | 1 ém. = %s",
   "terresliees.gui.trade.empty": "Rien à échanger : le village n'a pas de stock et vous ne portez rien qu'il achète.",
   "terresliees.gui.trade.select": "Choisir",
-  "terresliees.gui.trade.row": "Stock %s - achat %s - vente %s - vous : %s",
   "terresliees.gui.trade.choose": "Choisissez une ressource dans la liste",
   "terresliees.gui.trade.buy": "Acheter",
   "terresliees.gui.trade.sell": "Vendre",
@@ -34,5 +33,9 @@
   "terresliees.trade.failed.not_enough_items": "Vous n'en avez pas assez.",
   "terresliees.trade.failed.price_changed": "Le prix a changé : vérifiez le nouveau prix et validez à nouveau.",
   "terresliees.trade.failed.too_large": "Montant trop grand.",
-  "terresliees.trade.failed.success": "Fait."
+  "terresliees.trade.failed.success": "Fait.",
+  "terresliees.gui.trade.loading": "Chargement...",
+  "terresliees.gui.trade.no_answer": "Le comptoir ne répond pas : êtes-vous assez près (et est-il construit) ?",
+  "terresliees.gui.trade.row_stock": "Stock %s | vous : %s",
+  "terresliees.gui.trade.row_prices": "Achat %s | vente %s"
 }

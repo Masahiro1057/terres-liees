@@ -62,10 +62,9 @@
   "terresliees.configuration.merchantsPerLevel": "Merchants per Level",
   "terresliees.gui.tradingpost.trade": "Trade",
   "terresliees.gui.trade.title": "Trading post of %s",
-  "terresliees.gui.trade.wallet": "Emeralds: %s - Credit: %s - 1 emerald = %s",
+  "terresliees.gui.trade.wallet": "Em.: %s | Credit: %s | 1 em. = %s",
   "terresliees.gui.trade.empty": "Nothing to trade: the village has no stock and you carry nothing it buys.",
   "terresliees.gui.trade.select": "Pick",
-  "terresliees.gui.trade.row": "Stock %s - buy %s - sell %s - you: %s",
   "terresliees.gui.trade.choose": "Pick a resource in the list",
   "terresliees.gui.trade.buy": "Buy",
   "terresliees.gui.trade.sell": "Sell",
@@ -98,5 +97,9 @@
   "terresliees.configuration.maxDailyPurchasePercent": "Max Daily Purchase per Player (%)",
   "terresliees.configuration.minTreasuryPercent": "Min Treasury Kept (%)",
   "terresliees.configuration.maxUnitsPerTrade": "Max Units per Trade",
-  "terresliees.configuration.maxTradeDistance": "Max Trade Distance"
+  "terresliees.configuration.maxTradeDistance": "Max Trade Distance",
+  "terresliees.gui.trade.loading": "Loading...",
+  "terresliees.gui.trade.no_answer": "The trading post does not answer: are you close enough (and is it built)?",
+  "terresliees.gui.trade.row_stock": "Stock %s | you: %s",
+  "terresliees.gui.trade.row_prices": "Buy %s | sell %s"
 }

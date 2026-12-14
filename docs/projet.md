@@ -67,9 +67,14 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
     - Demande = ventes du village (aux autres villages, puis au joueur au comptoir), lissées sur quelques jours.
     - Le stock est comparé à un stock de référence (quelques jours de demande, avec un minimum) : prix ×1,5 si le stock est vide, ×1 au stock de référence, jusqu'à ×0,5 quand le stock s'entasse. Tous ces chiffres sont réglables.
     - Le prix d'export et le prix intérieur varient tous les deux, donc la paie des producteurs aussi ; le prix intérieur ne descend jamais sous son plancher et le prix d'export reste au-dessus du prix intérieur.
-11. **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.
+11. ✅ **Comptoir de commerce** : premier bâtiment de l'addon, où le joueur commerce avec le village.
     - ✅ 11a : vrai bâtiment MineColonies (niveaux 1 à 5, sans ouvrier) dans le style « Terres Liées », avec des plans provisoires générés par script (à remplacer par des plans scannés avec Structurize). Le niveau donne la capacité d'accueil de marchands (réglable, par défaut 1, 2, 4, 6, 8), affichée dans la fenêtre du bâtiment et dans `/terresliees village <village> info`. Les vrais marchands viendront aux phases 3 et 4.
-    - 11b : écran de commerce, où le joueur achète et vend les ressources du village contre de vraies émeraudes.
+    - ✅ 11b : écran de commerce (bouton « Commerce » de la fenêtre du comptoir), où le joueur achète et vend les ressources du village contre de vraies émeraudes. Toutes les valeurs sont réglables :
+      - Le village vend à son prix d'export et achète à son prix intérieur, avec l'offre et la demande de l'étape 10. Les achats du joueur comptent dans la demande.
+      - Prix calculé lot par lot (5 par défaut) : chaque lot acheté coûte un peu plus cher, chaque lot vendu rapporte un peu moins. L'écran affiche le total exact avant validation ; le serveur recalcule tout et refuse si le prix a changé.
+      - Taux de change : 1 émeraude = 10 unités du trésor. Ce qui ne fait pas une émeraude entière reste en crédit du joueur dans ce village, utilisé en premier au prochain achat.
+      - Limites : le village garde 10 % de chaque stock ; chaque joueur achète au maximum 25 % du stock d'une ressource par jour ; le village n'achète que tant qu'il garde 50 % de son trésor du début de la journée (jamais négatif).
+      - Le village n'achète que ses propres ressources (stock, production, terres) et les objets dont la valeur est configurée explicitement ; jamais les objets qui n'ont que la valeur par défaut, ni les émeraudes.
 12. **Contrôle anti-bug** : le PIB calculé par la production doit être égal au PIB calculé par les revenus (salaires + bénéfices + revenus du trésor). Afficher un avertissement dans les logs si les deux diffèrent.
 
 **Critères de fin de phase 2** :

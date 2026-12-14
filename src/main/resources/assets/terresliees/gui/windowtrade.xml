@@ -7,11 +7,13 @@
     <text id="wallet" size="170 9" pos="10 25" textalign="MIDDLE" color="black" textscale="0.75"/>
 
     <list id="resources" size="170 96" pos="10 36" emptytext="$(terresliees.gui.trade.empty)" emptycolor="black">
-        <box size="100% 20" linewidth="1">
-            <itemicon id="icon" size="16 16" pos="2 2"/>
-            <text id="name" size="106 9" pos="21 2" color="black" textscale="0.8"/>
-            <text id="info" size="106 9" pos="21 11" color="black" textscale="0.65"/>
-            <button id="select" size="36 14" pos="128 3" color="black" textscale="0.8"
+        <!-- Three short lines (name, stock, prices) that stop before the "Pick" button at x=128. -->
+        <box size="100% 26" linewidth="1">
+            <itemicon id="icon" size="16 16" pos="2 5"/>
+            <text id="name" size="104 9" pos="21 1" color="black" textscale="0.8"/>
+            <text id="info" size="104 8" pos="21 10" color="black" textscale="0.65"/>
+            <text id="prices" size="104 8" pos="21 17" color="black" textscale="0.65"/>
+            <button id="select" size="36 14" pos="128 6" color="black" textscale="0.8"
                     source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"
                     label="$(terresliees.gui.trade.select)"/>
         </box>

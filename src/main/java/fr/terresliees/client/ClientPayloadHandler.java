@@ -10,14 +10,16 @@ public final class ClientPayloadHandler {
     private ClientPayloadHandler() {
     }
 
-    /** Opens the trade screen, or refreshes it if it is already open on the same trading post. */
+    /**
+     * Fills in or refreshes the trade screen if it is open on the same trading post. The screen opens itself
+     * (empty, "Loading...") when the player clicks "Trade", and asks for this data; if the player closed it in the
+     * meantime, the data is simply ignored instead of reopening the screen.
+     */
     public static void handleSnapshot(TradingPostSnapshotPayload snapshot) {
         if (Minecraft.getInstance().screen instanceof BOScreen screen
                 && screen.getWindow() instanceof WindowTrade window
                 && window.getPos().equals(snapshot.pos())) {
             window.update(snapshot);
-        } else if (snapshot.open()) {
-            new WindowTrade(snapshot).open();
         }
     }
 }

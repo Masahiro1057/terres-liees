@@ -46,9 +46,8 @@ public final class TradingPostService {
      * Sends the trade screen's data to the player.
      *
      * @param message result of the last trade, or null
-     * @param open    true to open the screen, false to refresh it only if it is open
      */
-    public static void sendSnapshot(ServerPlayer player, BlockPos pos, Component message, boolean open) {
+    public static void sendSnapshot(ServerPlayer player, BlockPos pos, Component message) {
         Target target = resolve(player, pos);
         if (target == null) {
             return;
@@ -86,7 +85,7 @@ public final class TradingPostService {
         PacketDistributor.sendToPlayer(player, new TradingPostSnapshotPayload(pos, economy.getName(),
                 economy.getPlayerCredit(player.getUUID()), inventory.countItem(Items.EMERALD),
                 Config.EMERALD_VALUE.getAsInt(), Config.LOT_SIZE.getAsInt(), rows,
-                message == null ? Component.empty() : message, open));
+                message == null ? Component.empty() : message));
     }
 
     /** Carries out a purchase or a sale, then sends the updated screen with the result. */
@@ -124,7 +123,7 @@ public final class TradingPostService {
                 message = failure(outcome.status());
             }
         }
-        sendSnapshot(player, request.pos(), message, false);
+        sendSnapshot(player, request.pos(), message);
     }
 
     private static Component failure(PlayerTrade.Status status) {

@@ -23,7 +23,7 @@ public final class TerresLieesNetwork {
         registrar.playToServer(OpenTradingPostPayload.TYPE, OpenTradingPostPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) {
-                        TradingPostService.sendSnapshot(player, payload.pos(), null, true);
+                        TradingPostService.sendSnapshot(player, payload.pos(), null);
                     }
                 }));
         registrar.playToServer(TradeRequestPayload.TYPE, TradeRequestPayload.STREAM_CODEC,

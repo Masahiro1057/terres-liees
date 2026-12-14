@@ -124,7 +124,7 @@ public class TradingPostGameTests {
         var row = new TradingPostSnapshotPayload.Row(ResourceLocation.parse("minecraft:iron_ore"), 120, 7, 25, 7,
                 List.of(8L, 8L, 9L, 9L, 9L), List.of(5L, 5L));
         var snapshot = new TradingPostSnapshotPayload(new BlockPos(10, 64, -3), "Village", 4, 12, 10, 5,
-                List.of(row), Component.literal("ok"), true);
+                List.of(row), Component.literal("ok"));
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
         TradingPostSnapshotPayload.STREAM_CODEC.encode(buf, snapshot);
         TradingPostSnapshotPayload copy = TradingPostSnapshotPayload.STREAM_CODEC.decode(buf);
@@ -135,7 +135,6 @@ public class TradingPostGameTests {
         check(helper, 12L, copy.emeraldsHeld(), "emeralds");
         check(helper, 5, copy.lotSize(), "lot size");
         check(helper, "ok", copy.message().getString(), "message");
-        check(helper, true, copy.open(), "open");
         check(helper, 0, buf.readableBytes(), "nothing left over");
 
         var request = new TradeRequestPayload(new BlockPos(1, 2, 3), ResourceLocation.parse("minecraft:cod"), false, 12, 96);

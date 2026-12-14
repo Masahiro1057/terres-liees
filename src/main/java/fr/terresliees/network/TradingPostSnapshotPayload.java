@@ -15,14 +15,14 @@ import java.util.List;
 
 /**
  * Server -> client: everything the trade screen shows, computed by the server (the client has no economy data
- * and may not have the server's config). Sent when the screen opens and after each trade.
+ * and may not have the server's config). Sent when the screen asks for it (as it opens) and after each trade;
+ * the client only uses it if the screen is still open on this trading post.
  *
  * @param message result of the last trade, or empty
- * @param open    true to open the screen, false to only refresh it if it is open
  */
 public record TradingPostSnapshotPayload(BlockPos pos, String villageName, long credit, long emeraldsHeld,
-                                         int emeraldValue, int lotSize, List<Row> rows, Component message,
-                                         boolean open) implements CustomPacketPayload {
+                                         int emeraldValue, int lotSize, List<Row> rows, Component message)
+        implements CustomPacketPayload {
 
     /**
      * One resource of the screen.
@@ -64,11 +64,10 @@ public record TradingPostSnapshotPayload(BlockPos pos, String villageName, long 
                 buf.writeVarInt(snapshot.lotSize());
                 ROWS.encode(buf, snapshot.rows());
                 ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, snapshot.message());
-                buf.writeBoolean(snapshot.open());
             },
             buf -> new TradingPostSnapshotPayload(BlockPos.STREAM_CODEC.decode(buf), buf.readUtf(), buf.readVarLong(),
                     buf.readVarLong(), buf.readVarInt(), buf.readVarInt(), ROWS.decode(buf),
-                    ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf), buf.readBoolean()));
+                    ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf)));
 
     @Override
     public Type<TradingPostSnapshotPayload> type() {
