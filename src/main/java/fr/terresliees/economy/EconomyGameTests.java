@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.GovernorRules;
 import net.minecraft.nbt.Tag;
 import fr.terresliees.governor.Priority;
 import fr.terresliees.governor.Governor;
@@ -690,6 +691,17 @@ public final class EconomyGameTests {
             helper.fail("old village still without a governor after loading");
             return;
         }
+        // A save from step 1 has a governor without a birth day: it gets the age of a new governor.
+        saved = data.save(new CompoundTag(), registries);
+        for (Tag element : saved.getList("villages", Tag.TAG_COMPOUND)) {
+            ((CompoundTag) element).getCompound("governor").remove("birthDay");
+        }
+        Governor governor = EconomyData.load(saved, registries).get(village.getId()).orElseThrow().getGovernor();
+        int age = GovernorRules.ageYears(governor, 0);
+        if (!governor.isBirthDayKnown() || age < 25 || age > 45) {
+            helper.fail("governor from step 1 not given an adult age: " + age);
+            return;
+        }
         helper.succeed();
     }
 
@@ -712,10 +724,12 @@ public final class EconomyGameTests {
         village.recordSale(OAK_LOG, 3);
         village.setTradingPost(3, 4);
         village.recordGdpCheck(150, 42);
-        village.setGovernor(new Governor("Aldric Fontaine", 70, 20, 40, 90, Priority.POWER));
+        village.setGovernor(new Governor("Aldric Fontaine", 70, 20, 40, 90, Priority.POWER, -250));
         village.setPlayerCredit(PLAYER, 7);
         village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
+        data.nextCalendarDay();
+        data.nextCalendarDay();
 
         var registries = helper.getLevel().registryAccess();
         EconomyData loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
@@ -736,6 +750,7 @@ public final class EconomyGameTests {
         check(helper, 32L, copy.getLastDayGdp(), "GDP");
         check(helper, 1L, copy.getLastDayTaxes(), "taxes");
         check(helper, 12L, loaded.getLastProcessedDay(), "last processed day");
+        check(helper, 2L, loaded.getCalendarDay(), "calendar");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");

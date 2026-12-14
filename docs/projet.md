@@ -96,7 +96,7 @@ Chaque phase doit donner une version jouable. On ne passe à la phase suivante q
 Principes : tout est en données dans la fiche du village, calculé une fois par jour de jeu, règles dans des classes séparées testées par GameTests, tous les chiffres dans la configuration. Les étapes qui modifient de vrais villageois MineColonies (4 et 10b) viennent après des étapes « décision seule » et sont désactivables en configuration (activées par défaut).
 
 1. ✅ **Gouverneur (fiche)** : chaque village a un gouverneur, tiré au hasard à sa création (bornes réglables) : nom, traits de 0 à 100 (ambition, prudence, générosité, agressivité), une priorité (richesse, puissance, savoir, bien-être) et une personnalité (loyal, opportuniste, prudent) déduite des traits. Affiché et modifiable par commande de debug. Pas encore d'effet sur le jeu.
-2. **Calendrier et succession** : 1 an = 10 jours Minecraft (réglable). Le gouverneur commence adulte (25 à 45 ans, réglable), vieillit, et entre dans la tranche de risque de mort de vieillesse à partir de 60 ans (réglable), comme les villageois. Son successeur hérite de ses traits à une variation près (génétique simple). Immortalité possible en configuration.
+2. ✅ **Calendrier et succession** : 1 an = 10 jours Minecraft (réglable). Le gouverneur commence adulte (25 à 45 ans, réglable), vieillit, et entre dans la tranche de risque de mort de vieillesse à partir de 60 ans (réglable), comme les villageois : 0,25 % de chance par jour à 60 ans, +0,1 % par an au-delà (réglable), soit environ 70 ans de moyenne. Son successeur hérite de ses traits à une variation près (génétique simple). Immortalité possible en configuration.
 3. **Âge des villageois (données)** : MineColonies ne connaît pas les années, donc l'âge est suivi par l'addon (date de naissance de chaque villageois ; âge tiré au hasard pour ceux qui existent déjà). Trois âges : enfant, adulte, ancien. Les anciens produisent moins (coefficient réglable).
 4. **Mort de vieillesse** : à partir de 60 ans (réglable), chance de mourir chaque jour ; le villageois est retiré par MineColonies et son épargne revient au trésor. Activée par défaut, désactivable en configuration.
 5. **Bien-être** : score de 0 à 100 par village, calculé chaque jour, à partir des besoins concrets : nourriture, logement, emploi, santé et sécurité, salaire par rapport aux dépenses (poids réglables).
@@ -195,6 +195,15 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 
 - Le comptoir de commerce (niveaux 1 à 5) reste la place commerciale centrale du village : c'est là que se font les échanges et que partent et arrivent les caravanes.
 - Les transports spécialisés sont des bâtiments séparés, des pôles logistiques : le port maritime pour les bateaux, la gare ferroviaire pour les trains. Ils ne remplacent pas le comptoir : ils l'alimentent, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
+
+**Régimes politiques** (pour une phase après la phase 3)
+
+- Chaque village aura un régime : empire ou royauté, république, régime marchand (capitaliste), régime collectiviste (communiste).
+- Le régime changera le mode de succession du gouverneur (héritier, élection, désignation…) et certains paramètres économiques : impôts, redistribution, ouverture commerciale.
+
+**Gouverneur visible** (pour une phase après la phase 3)
+
+- Afficher physiquement le gouverneur près de l'hôtel de ville quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
 
 **Divertissements**
 

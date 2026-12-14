@@ -39,6 +39,11 @@ public class EconomyData extends SavedData {
     private final RandomSource random = RandomSource.create();
     /** Last Minecraft day whose production was counted, or -1 before the first day. See DailyEconomy. */
     private long lastProcessedDay = -1;
+    /**
+     * The mod's calendar (phase 3, step 2): number of economy days run so far, one per Minecraft day and one per
+     * /terresliees runday. Ages are counted on it (see GovernorRules.ageYears).
+     */
+    private long calendarDay;
 
     public static EconomyData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
@@ -54,7 +59,7 @@ public class EconomyData extends SavedData {
         if (economy == null) {
             economy = new VillageEconomy(id, VillageNames.pick(random, usedNames()), this::setDirty);
             economy.deposit(Config.STARTING_TREASURY.get());
-            economy.setGovernor(GovernorRules.generate(random));
+            economy.setGovernor(GovernorRules.generate(random, calendarDay));
             villages.put(id, economy);
             setDirty();
         }
@@ -100,6 +105,17 @@ public class EconomyData extends SavedData {
         setDirty();
     }
 
+    public long getCalendarDay() {
+        return calendarDay;
+    }
+
+    /** Moves the calendar on by one day and returns the new day. */
+    public long nextCalendarDay() {
+        calendarDay++;
+        setDirty();
+        return calendarDay;
+    }
+
     private Set<String> usedNames() {
         return villages.values().stream().map(VillageEconomy::getName).collect(Collectors.toSet());
     }
@@ -108,6 +124,7 @@ public class EconomyData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("dataVersion", DATA_VERSION);
         tag.putLong("lastProcessedDay", lastProcessedDay);
+        tag.putLong("calendarDay", calendarDay);
         ListTag list = new ListTag();
         villages.values().forEach(economy -> list.add(economy.save()));
         tag.put("villages", list);
@@ -119,6 +136,7 @@ public class EconomyData extends SavedData {
         if (tag.contains("lastProcessedDay")) {
             data.lastProcessedDay = tag.getLong("lastProcessedDay");
         }
+        data.calendarDay = tag.getLong("calendarDay");
         int version = tag.getInt("dataVersion");
         if (version > DATA_VERSION) {
             TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "
@@ -135,7 +153,11 @@ public class EconomyData extends SavedData {
             }
             // Villages saved before governors existed (phase 3) get one now.
             if (economy.getGovernor() == null) {
-                economy.setGovernor(GovernorRules.generate(data.random));
+                economy.setGovernor(GovernorRules.generate(data.random, data.calendarDay));
+            } else if (!economy.getGovernor().isBirthDayKnown()) {
+                // Governors saved before ages existed (step 2) get the age of a new governor.
+                economy.setGovernor(economy.getGovernor().withBirthDay(
+                        GovernorRules.newBirthDay(data.random, data.calendarDay)));
             }
         }
         return data;

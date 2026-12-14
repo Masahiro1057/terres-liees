@@ -375,6 +375,18 @@ public class Config {
         BUILDER.comment("Governors: each village has one, drawn at random when the village is created.").push("governors");
     }
 
+    public static final ModConfigSpec.IntValue GOVERNOR_START_AGE_MIN = BUILDER
+            .comment("Youngest age (in years) of a new governor, at the village's creation or as a successor.")
+            .defineInRange("startAgeMin", 25, 0, 200);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_START_AGE_MAX = BUILDER
+            .comment("Oldest age (in years) of a new governor.")
+            .defineInRange("startAgeMax", 45, 0, 200);
+
+    public static final ModConfigSpec.IntValue GOVERNOR_SUCCESSION_TRAIT_VARIATION = BUILDER
+            .comment("A successor inherits each trait of the dead governor, plus or minus a random change up to this value.")
+            .defineInRange("successionTraitVariation", 15, 0, 100);
+
     public static final ModConfigSpec.IntValue GOVERNOR_TRAIT_MIN = BUILDER
             .comment("Lowest value of a governor's traits (ambition, prudence, generosity, aggressiveness) when drawn.")
             .defineInRange("traitMin", 0, 0, 100);
@@ -399,6 +411,38 @@ public class Config {
     public static final ModConfigSpec.IntValue GOVERNOR_OPPORTUNIST_MAX_GENEROSITY = BUILDER
             .comment("...and its generosity below this. Otherwise it is loyal.")
             .defineInRange("opportunistMaxGenerosity", 50, 0, 101);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Aging (phase 3, step 2; used by governors, and by villagers from step 3) ---
+
+    static {
+        BUILDER.comment("Calendar and old age.").push("aging");
+    }
+
+    public static final ModConfigSpec.IntValue DAYS_PER_YEAR = BUILDER
+            .comment("Economy days in one year of age. The mod's calendar moves on by one day at each economy day",
+                    "(each Minecraft day, and each /terresliees runday). Changing it changes every age.")
+            .defineInRange("daysPerYear", 10, 1, 1000);
+
+    public static final ModConfigSpec.IntValue OLD_AGE_START = BUILDER
+            .comment("Age (in years) from which one can die of old age.")
+            .defineInRange("oldAgeStart", 60, 0, 1000);
+
+    public static final ModConfigSpec.IntValue DEATH_CHANCE_AT_OLD_AGE = BUILDER
+            .comment("Chance of dying of old age each day at oldAgeStart, in ten-thousandths (100 = 1%).",
+                    "With the defaults (25 and 10, 10 days per year), the average age at death is about 70.")
+            .defineInRange("deathChanceAtOldAge", 25, 0, 10000);
+
+    public static final ModConfigSpec.IntValue DEATH_CHANCE_INCREASE_PER_YEAR = BUILDER
+            .comment("Added to that daily chance for each year past oldAgeStart, in ten-thousandths (10 = 0.1%).")
+            .defineInRange("deathChanceIncreasePerYear", 10, 0, 10000);
+
+    public static final ModConfigSpec.BooleanValue IMMORTALITY = BUILDER
+            .comment("If true, no one dies of old age.")
+            .define("immortality", false);
 
     static {
         BUILDER.pop();

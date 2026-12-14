@@ -1,5 +1,7 @@
 package fr.terresliees.command;
 
+import fr.terresliees.Config;
+import fr.terresliees.governor.GovernorService;
 import fr.terresliees.governor.Governor;
 import fr.terresliees.governor.GovernorRules;
 import fr.terresliees.governor.Priority;
@@ -203,6 +205,11 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGovernor))
                         .then(Commands.literal("reroll")
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::rerollGovernor)))
+                        .then(Commands.literal("succession")
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::forceSuccession)))
+                        .then(Commands.literal("age")
+                                .then(Commands.argument("years", IntegerArgumentType.integer(0, 1000))
+                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setGovernorAge))))
                         .then(Commands.literal("rename")
                                 .then(Commands.argument("governorName", StringArgumentType.greedyString())
                                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::renameGovernor))))
@@ -273,7 +280,9 @@ public final class VillageDebugCommand {
     private static int showInfo(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         List<String> lines = new ArrayList<>();
         lines.add("=== " + economy.getName() + " (" + economy.getId() + ") ===");
-        lines.add("Gouverneur : " + describeGovernor(economy.getGovernor()));
+        long today = today(context);
+        lines.add("Date : " + describeDate(today));
+        lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
@@ -447,16 +456,38 @@ public final class VillageDebugCommand {
 
     // --- Governor (phase 3, step 1) ---
 
-    private static String describeGovernor(Governor governor) {
-        return governor.name() + " (" + GovernorRules.personality(governor).label()
-                + ", priorité " + governor.priority().label() + ")";
+    /** Today on the mod's calendar (phase 3, step 2). */
+    private static long today(CommandContext<CommandSourceStack> context) {
+        return EconomyData.get(context.getSource().getServer()).getCalendarDay();
+    }
+
+    /** "année 3, jour 7" (both counted from 1). */
+    private static String describeDate(long day) {
+        int daysPerYear = Config.DAYS_PER_YEAR.getAsInt();
+        return "année " + (Math.floorDiv(day, daysPerYear) + 1) + ", jour " + (Math.floorMod(day, daysPerYear) + 1);
+    }
+
+    private static String describeGovernor(Governor governor, long today) {
+        return governor.name() + " (" + GovernorRules.ageYears(governor, today) + " ans, "
+                + GovernorRules.personality(governor).label() + ", priorité " + governor.priority().label() + ")";
+    }
+
+    private static String describeGovernor(CommandContext<CommandSourceStack> context, Governor governor) {
+        return describeGovernor(governor, today(context));
     }
 
     private static int showGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         Governor governor = economy.getGovernor();
         List<String> lines = new ArrayList<>();
         lines.add("=== Gouverneur de " + economy.getName() + " ===");
+        long today = today(context);
+        int age = GovernorRules.ageYears(governor, today);
         lines.add("Nom : " + governor.name());
+        int chance = GovernorRules.deathChance(age);
+        lines.add("Âge : " + age + " ans (risque de mort de vieillesse : "
+                + (Config.IMMORTALITY.getAsBoolean() ? "aucun, immortalité activée"
+                        : chance == 0 ? "aucun avant " + Config.OLD_AGE_START.getAsInt() + " ans"
+                        : String.format(Locale.ROOT, "%.2f %% par jour", chance / 100.0)) + ")");
         StringBuilder traits = new StringBuilder("Traits :");
         for (Trait trait : Trait.values()) {
             traits.append(' ').append(trait.label()).append(' ').append(governor.trait(trait))
@@ -470,8 +501,20 @@ public final class VillageDebugCommand {
     }
 
     private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
-        economy.setGovernor(GovernorRules.generate(RandomSource.create()));
-        return reply(context, "Nouveau gouverneur : " + describeGovernor(economy.getGovernor()));
+        economy.setGovernor(GovernorRules.generate(RandomSource.create(), today(context)));
+        return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    private static int forceSuccession(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        String previous = economy.getGovernor().name();
+        GovernorService.succeed(economy, today(context), RandomSource.create(), "stepped down (debug command)");
+        return reply(context, previous + " laisse sa place. Successeur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    private static int setGovernorAge(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        int years = IntegerArgumentType.getInteger(context, "years");
+        economy.setGovernor(economy.getGovernor().withBirthDay(GovernorRules.birthDayForAge(years, today(context))));
+        return reply(context, "Gouverneur : " + describeGovernor(context, economy.getGovernor()));
     }
 
     private static int renameGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy)
@@ -481,7 +524,7 @@ public final class VillageDebugCommand {
             throw EMPTY_NAME.create();
         }
         economy.setGovernor(economy.getGovernor().withName(name));
-        return reply(context, "Gouverneur : " + describeGovernor(economy.getGovernor()));
+        return reply(context, "Gouverneur : " + describeGovernor(context, economy.getGovernor()));
     }
 
     private static int setGovernorTrait(CommandContext<CommandSourceStack> context, VillageEconomy economy)
@@ -495,7 +538,7 @@ public final class VillageDebugCommand {
         }
         int value = IntegerArgumentType.getInteger(context, "value");
         economy.setGovernor(economy.getGovernor().withTrait(trait, value));
-        return reply(context, trait.label() + " : " + value + " -> " + describeGovernor(economy.getGovernor()));
+        return reply(context, trait.label() + " : " + value + " -> " + describeGovernor(context, economy.getGovernor()));
     }
 
     private static int setGovernorPriority(CommandContext<CommandSourceStack> context, VillageEconomy economy)
@@ -506,7 +549,7 @@ public final class VillageDebugCommand {
             throw UNKNOWN_PRIORITY.create(name);
         }
         economy.setGovernor(economy.getGovernor().withPriority(priority));
-        return reply(context, "Gouverneur : " + describeGovernor(economy.getGovernor()));
+        return reply(context, "Gouverneur : " + describeGovernor(context, economy.getGovernor()));
     }
 
     private static int setSpecialty(CommandContext<CommandSourceStack> context, VillageEconomy economy)

@@ -7,8 +7,10 @@ import com.minecolonies.api.colony.IColonyManager;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
+import fr.terresliees.governor.GovernorService;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -45,7 +47,8 @@ public final class DailyEconomy {
     /**
      * Runs the daily economy of every village for the given number of days:
      * each missed day is run in full by {@link EconomyDay} (production, GDP and taxes, pay day, GDP check),
-     * then demand from the day's sales (step 10) and the trading post's new daily limits (step 11).
+     * then demand from the day's sales (step 10) and the trading post's new daily limits (step 11),
+     * then the calendar moves on day by day and governors age (phase 3, step 2).
      */
     public static void runDays(MinecraftServer server, int days) {
         int villages = 0;
@@ -78,6 +81,21 @@ public final class DailyEconomy {
                 economy.updateDemand(smoothingDays);
             }
             economy.startNewDay(); // trading post: new daily limits (step 11)
+        }
+        // Calendar and governors (phase 3, step 2): one calendar day per economy day, governors may die each day.
+        EconomyData data = EconomyData.get(server);
+        RandomSource random = server.overworld().getRandom();
+        int successions = 0;
+        for (int day = 0; day < days; day++) {
+            long today = data.nextCalendarDay();
+            for (VillageEconomy economy : data.getAll()) {
+                if (GovernorService.liveOneDay(economy, today, random) != null) {
+                    successions++;
+                }
+            }
+        }
+        if (successions > 0) {
+            TerresLiees.LOGGER.info("{} governor succession(s)", successions);
         }
         TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {}",
                 days, villages, produced, totalGdp);
