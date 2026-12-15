@@ -72,4 +72,75 @@ public final class VillageTrade {
         RelationRules.onTrade(seller, buyer); // relations (phase 3, step 6)
         return Result.SUCCESS;
     }
+
+    /**
+     * Exchange of goods both ways (phase 3, step 7): village a gives amountA of resourceA (worth valueA) to b, b gives
+     * amountB of resourceB (worth valueB) to a, and only the difference of value moves, from the side that receives
+     * more value. Checks everything first (stocks, money, embargo, overflow), then applies everything, or nothing.
+     */
+    public static Result swap(VillageEconomy a, ResourceLocation resourceA, long amountA, long valueA,
+                              VillageEconomy b, ResourceLocation resourceB, long amountB, long valueB) {
+        if (a.getId().equals(b.getId())) {
+            return Result.SAME_VILLAGE;
+        }
+        if (amountA <= 0 || amountB <= 0 || valueA < 0 || valueB < 0) {
+            return Result.INVALID_AMOUNT;
+        }
+        if (RelationRules.tradeBlocked(a, b)) {
+            return Result.EMBARGO;
+        }
+        VillageEconomy payer = valueA >= valueB ? b : a;
+        VillageEconomy payee = valueA >= valueB ? a : b;
+        long difference = Math.abs(valueA - valueB);
+        try {
+            Math.addExact(payee.getTreasury(), difference);
+            Math.addExact(b.getStock(resourceA), amountA);
+            Math.addExact(a.getStock(resourceB), amountB);
+            Math.addExact(a.getSoldToday(resourceA), amountA);
+            Math.addExact(b.getSoldToday(resourceB), amountB);
+        } catch (ArithmeticException e) {
+            return Result.TOO_LARGE;
+        }
+        if (a.getStock(resourceA) < amountA || b.getStock(resourceB) < amountB) {
+            return Result.NOT_ENOUGH_STOCK;
+        }
+        if (payer.getTreasury() < difference) {
+            return Result.NOT_ENOUGH_MONEY;
+        }
+        a.removeStock(resourceA, amountA);
+        b.addStock(resourceA, amountA);
+        b.removeStock(resourceB, amountB);
+        a.addStock(resourceB, amountB);
+        if (difference > 0) {
+            payer.withdraw(difference);
+            payee.deposit(difference);
+        }
+        a.recordSale(resourceA, amountA);
+        b.recordSale(resourceB, amountB);
+        RelationRules.onTrade(a, b);
+        return Result.SUCCESS;
+    }
+
+    /**
+     * Money only, from one village to another (phase 3, step 7: contract penalties), never more than the payer's
+     * treasury holds, so no treasury goes below zero and no money is created.
+     *
+     * @return the amount actually paid
+     */
+    public static long payPenalty(VillageEconomy payer, VillageEconomy payee, long amount) {
+        if (amount <= 0 || payer.getId().equals(payee.getId())) {
+            return 0;
+        }
+        long paid = Math.min(amount, payer.getTreasury());
+        try {
+            Math.addExact(payee.getTreasury(), paid);
+        } catch (ArithmeticException e) {
+            return 0;
+        }
+        if (paid > 0) {
+            payer.withdraw(paid);
+            payee.deposit(paid);
+        }
+        return paid;
+    }
 }

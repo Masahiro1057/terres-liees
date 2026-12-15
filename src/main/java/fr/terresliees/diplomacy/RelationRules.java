@@ -104,10 +104,21 @@ public final class RelationRules {
         return seller.knows(buyer.getId()) && state(seller, buyer).blocksTrade();
     }
 
-    /** After a trade between two villages that know each other, the gauge goes up by relations.relationPerTrade. */
+    /**
+     * After a trade between two villages that know each other, the gauge goes up by relations.relationPerTrade, but
+     * a pair gains at most relations.maxTradeGainPerDay points a day from trades (step 7), however many they make.
+     */
     public static void onTrade(VillageEconomy seller, VillageEconomy buyer) {
-        if (seller.knows(buyer.getId())) {
-            change(seller, buyer, Config.RELATION_PER_TRADE.getAsInt());
+        if (!seller.knows(buyer.getId())) {
+            return;
+        }
+        int gainedToday = seller.getTradeRelationGainToday(buyer.getId());
+        int gain = Math.min(Config.RELATION_PER_TRADE.getAsInt(),
+                Math.max(0, Config.RELATION_MAX_TRADE_GAIN_PER_DAY.getAsInt() - gainedToday));
+        if (gain > 0) {
+            change(seller, buyer, gain);
+            seller.setTradeRelationGainToday(buyer.getId(), gainedToday + gain);
+            buyer.setTradeRelationGainToday(seller.getId(), gainedToday + gain);
         }
     }
 

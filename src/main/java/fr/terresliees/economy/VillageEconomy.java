@@ -66,6 +66,8 @@ public class VillageEconomy {
     private boolean citizenAgesTracked;
     /** Villages this one knows, with the relation gauge of the pair (phase 3, step 6). See RelationRules. */
     private final Map<VillageId, Integer> relations = new LinkedHashMap<>();
+    /** Relation points gained today from trades, per partner (phase 3, step 7: daily cap). Not saved. */
+    private final Map<VillageId, Integer> tradeRelationGainToday = new HashMap<>();
     /** True once the nearest neighbours were given (phase 3, step 6). */
     private boolean neighborsDiscovered;
     /** Reputation of each player with this village, -100 to +100 (phase 3, step 6). */
@@ -379,6 +381,20 @@ public class VillageEconomy {
         if (relations.remove(other) != null) {
             onChange.run();
         }
+    }
+
+    /** Relation points gained today from trades with this partner (this side only: use RelationRules). */
+    public int getTradeRelationGainToday(VillageId other) {
+        return tradeRelationGainToday.getOrDefault(other, 0);
+    }
+
+    public void setTradeRelationGainToday(VillageId other, int points) {
+        tradeRelationGainToday.put(other, points);
+    }
+
+    /** A new day: the daily cap of relation gains from trades starts again. */
+    public void resetTradeRelationGains() {
+        tradeRelationGainToday.clear();
     }
 
     public boolean areNeighborsDiscovered() {

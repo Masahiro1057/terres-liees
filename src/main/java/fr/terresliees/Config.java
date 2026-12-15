@@ -546,6 +546,11 @@ public class Config {
             .comment("A trade between two villages that know each other raises their gauge by this much.")
             .defineInRange("relationPerTrade", 1, 0, 200);
 
+    public static final ModConfigSpec.IntValue RELATION_MAX_TRADE_GAIN_PER_DAY = BUILDER
+            .comment("Most points a pair of villages can gain in one day from trades (contracts included), however many",
+                    "trades they make. Other changes (contract defaults, breaches, completions) are not limited.")
+            .defineInRange("maxTradeGainPerDay", 2, 0, 200);
+
     public static final ModConfigSpec.IntValue KNOWN_NEIGHBORS = BUILDER
             .comment("A new village knows this many of its nearest neighbours from the start (each one knows it too).")
             .defineInRange("knownNeighbors", 3, 0, 100);
@@ -558,6 +563,46 @@ public class Config {
             .comment("A player's reputation with a village (-100 to +100) goes up by one point per this many emeralds",
                     "of value traded at its trading post (rounded down per trade).")
             .defineInRange("reputationEmeraldsPerPoint", 8, 1, 100000);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Supply contracts (phase 3, step 7) ---
+
+    static {
+        BUILDER.comment("Supply contracts between villages that know each other.").push("contracts");
+    }
+
+    public static final ModConfigSpec.BooleanValue CONTRACT_REQUIRE_MERCHANT_SLOT = BUILDER
+            .comment("A continuous contract takes a merchant place at the buyer's trading post (an exchange: one at each",
+                    "trading post). If true, a village without a free place cannot sign. Test villages are never limited.")
+            .define("requireMerchantSlot", true);
+
+    public static final ModConfigSpec.IntValue CONTRACT_PENALTY_PERCENT = BUILDER
+            .comment("Penalty paid by the party in default, as a percentage of the value it failed to deliver or pay,",
+                    "never more than its treasury holds.")
+            .defineInRange("penaltyPercent", 25, 0, 1000);
+
+    public static final ModConfigSpec.IntValue CONTRACT_DEFAULT_RELATION_LOSS = BUILDER
+            .comment("Relation points lost by the pair on each day of default.")
+            .defineInRange("defaultRelationLoss", 5, 0, 200);
+
+    public static final ModConfigSpec.IntValue CONTRACT_MAX_CONSECUTIVE_DEFAULTS = BUILDER
+            .comment("A continuous contract is broken after this many days of default in a row.")
+            .defineInRange("maxConsecutiveDefaults", 3, 1, 1000);
+
+    public static final ModConfigSpec.IntValue CONTRACT_BREACH_RELATION_LOSS = BUILDER
+            .comment("Relation points lost when a contract is broken (or cancelled by one of the parties).")
+            .defineInRange("breachRelationLoss", 15, 0, 200);
+
+    public static final ModConfigSpec.IntValue CONTRACT_COMPLETION_RELATION_GAIN = BUILDER
+            .comment("Relation points gained when a continuous contract reaches its end.")
+            .defineInRange("completionRelationGain", 5, 0, 200);
+
+    public static final ModConfigSpec.IntValue DIRECT_ORDER_MAX_DAYS = BUILDER
+            .comment("A direct order not fully delivered after this many days is closed (no penalty).")
+            .defineInRange("directOrderMaxDays", 10, 1, 1000);
 
     static {
         BUILDER.pop();

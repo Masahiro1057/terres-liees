@@ -7,6 +7,7 @@ import com.minecolonies.api.colony.IColonyManager;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
+import fr.terresliees.contract.ContractRules;
 import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.governor.GovernorService;
 import net.minecraft.server.MinecraftServer;
@@ -93,11 +94,13 @@ public final class DailyEconomy {
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
             for (VillageEconomy economy : data.getAll()) {
+                economy.resetTradeRelationGains(); // new daily cap of relation gains from trades (step 7)
                 RelationRules.decay(economy); // relations move back towards neutral (phase 3, step 6)
                 if (GovernorService.liveOneDay(economy, today, random) != null) {
                     successions++;
                 }
             }
+            ContractRules.runDay(data, today); // supply contracts (phase 3, step 7)
             for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
                 if (colony.getWorld() == null) {
                     continue;

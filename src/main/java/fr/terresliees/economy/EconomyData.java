@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
+import fr.terresliees.contract.Contract;
 import fr.terresliees.governor.GovernorRules;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -44,6 +45,9 @@ public class EconomyData extends SavedData {
      * /terresliees runday. Ages are counted on it (see GovernorRules.ageYears).
      */
     private long calendarDay;
+    /** Supply contracts in force, by id (phase 3, step 7). Changed only through ContractRules. */
+    private final Map<Integer, Contract> contracts = new LinkedHashMap<>();
+    private int nextContractId = 1;
 
     public static EconomyData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
@@ -88,6 +92,7 @@ public class EconomyData extends SavedData {
     public void remove(VillageId id) {
         if (villages.remove(id) != null) {
             villages.values().forEach(other -> other.forgetVillage(id)); // relations (phase 3, step 6)
+            contracts.values().removeIf(contract -> contract.involves(id)); // contracts (phase 3, step 7)
             setDirty();
         }
     }
@@ -104,6 +109,33 @@ public class EconomyData extends SavedData {
     public void setLastProcessedDay(long day) {
         lastProcessedDay = day;
         setDirty();
+    }
+
+    // --- Contracts (phase 3, step 7): use ContractRules to sign, run and end them ---
+
+    public Collection<Contract> getContracts() {
+        return Collections.unmodifiableCollection(contracts.values());
+    }
+
+    public Optional<Contract> getContract(int id) {
+        return Optional.ofNullable(contracts.get(id));
+    }
+
+    /** A new, unused contract id. */
+    public int nextContractId() {
+        setDirty();
+        return nextContractId++;
+    }
+
+    public void putContract(Contract contract) {
+        contracts.put(contract.id(), contract);
+        setDirty();
+    }
+
+    public void removeContract(int id) {
+        if (contracts.remove(id) != null) {
+            setDirty();
+        }
     }
 
     public long getCalendarDay() {
@@ -126,6 +158,10 @@ public class EconomyData extends SavedData {
         tag.putInt("dataVersion", DATA_VERSION);
         tag.putLong("lastProcessedDay", lastProcessedDay);
         tag.putLong("calendarDay", calendarDay);
+        ListTag contractList = new ListTag();
+        contracts.values().forEach(contract -> contractList.add(contract.save()));
+        tag.put("contracts", contractList);
+        tag.putInt("nextContractId", nextContractId);
         ListTag list = new ListTag();
         villages.values().forEach(economy -> list.add(economy.save()));
         tag.put("villages", list);
@@ -138,6 +174,13 @@ public class EconomyData extends SavedData {
             data.lastProcessedDay = tag.getLong("lastProcessedDay");
         }
         data.calendarDay = tag.getLong("calendarDay");
+        for (Tag element : tag.getList("contracts", Tag.TAG_COMPOUND)) {
+            Contract contract = Contract.load((CompoundTag) element);
+            if (contract != null) {
+                data.contracts.put(contract.id(), contract);
+            }
+        }
+        data.nextContractId = Math.max(1, tag.getInt("nextContractId"));
         int version = tag.getInt("dataVersion");
         if (version > DATA_VERSION) {
             TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "

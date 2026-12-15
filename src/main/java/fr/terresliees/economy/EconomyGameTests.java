@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.contract.Contract;
+import fr.terresliees.contract.ContractRules;
 import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.diplomacy.ReputationRules;
 import fr.terresliees.population.OldAgeRules;
@@ -762,6 +764,9 @@ public final class EconomyGameTests {
         RelationRules.set(village, neighbor, -35);
         village.markNeighborsDiscovered();
         ReputationRules.set(village, PLAYER, 12);
+        neighbor.addStock(OAK_LOG, 5);
+        Contract contract = ContractRules.signExchange(data, village, OAK_LOG, 3, 2, neighbor, IRON_ORE, 1, 5, 7).contract();
+        ContractRules.placeOrder(data, neighbor, village, IRON_ORE, 50, 3); // the neighbour has no iron: pending
         village.markCitizenAgesTracked();
         data.nextCalendarDay();
         data.nextCalendarDay();
@@ -790,9 +795,13 @@ public final class EconomyGameTests {
         check(helper, true, copy.areCitizenAgesTracked(), "ages tracked");
         check(helper, village.getWellbeing(), copy.getWellbeing(), "well-being");
         check(helper, village.getRelations(), copy.getRelations(), "relations");
-        check(helper, -35, loaded.get(neighbor.getId()).orElseThrow().getRelation(village.getId()), "other side");
+        check(helper, village.getRelation(neighbor.getId()), loaded.get(neighbor.getId()).orElseThrow().getRelation(village.getId()), "other side");
         check(helper, true, copy.areNeighborsDiscovered(), "neighbours discovered");
         check(helper, 12, copy.getPlayerReputation(PLAYER), "player reputation");
+        check(helper, data.getContracts().size(), loaded.getContracts().size(), "contracts");
+        Contract copyContract = loaded.getContract(contract.id()).orElseThrow();
+        check(helper, contract.save(), copyContract.save(), "contract content");
+        check(helper, data.nextContractId(), loaded.nextContractId(), "next contract id");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");

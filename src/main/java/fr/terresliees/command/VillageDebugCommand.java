@@ -1,5 +1,8 @@
 package fr.terresliees.command;
 
+import fr.terresliees.contract.ContractType;
+import fr.terresliees.contract.ContractRules;
+import fr.terresliees.contract.Contract;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.commands.arguments.EntityArgument;
 import fr.terresliees.diplomacy.ReputationRules;
@@ -84,6 +87,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * /terresliees runday   runs one day of economy for every village now
  * /terresliees value &lt;item&gt;   base value of an item and the config entry it comes from
+ * /terresliees contract continuous|exchange|order ... | list [village] | cancel &lt;id&gt; &lt;village&gt;
  * /terresliees trade &lt;sellerId&gt; &lt;buyerId&gt; &lt;item&gt; &lt;amount&gt; [unitPrice]   trade between two villages
  *                                          (default price: the export price)
  * /terresliees testvillage create [name] | list | remove &lt;id&gt;   fictitious villages with no colony,
@@ -117,6 +121,8 @@ public final class VillageDebugCommand {
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
             Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
+    private static final DynamicCommandExceptionType CONTRACT_REFUSED = new DynamicCommandExceptionType(
+            reason -> Component.literal("Contrat refusé : " + reason));
     private static final DynamicCommandExceptionType TRADE_FAILED = new DynamicCommandExceptionType(
             reason -> Component.literal("Échange refusé : " + reason));
     private static final SimpleCommandExceptionType EMPTY_NAME = new SimpleCommandExceptionType(
@@ -163,6 +169,41 @@ public final class VillageDebugCommand {
                                                         .executes(ctx -> trade(ctx, false))
                                                         .then(Commands.argument("unitPrice", LongArgumentType.longArg(0))
                                                                 .executes(ctx -> trade(ctx, true))))))))
+                .then(Commands.literal("contract")
+                        .then(Commands.literal("continuous")
+                                .then(Commands.argument("seller", IntegerArgumentType.integer())
+                                        .then(Commands.argument("buyer", IntegerArgumentType.integer())
+                                                .then(Commands.argument("item", ItemArgument.item(buildContext))
+                                                        .then(Commands.argument("perDay", LongArgumentType.longArg(1))
+                                                                .then(Commands.argument("days", IntegerArgumentType.integer(1, 100000))
+                                                                        .executes(ctx -> signContinuous(ctx, false))
+                                                                        .then(Commands.argument("unitPrice", LongArgumentType.longArg(0))
+                                                                                .executes(ctx -> signContinuous(ctx, true)))))))))
+                        .then(Commands.literal("exchange")
+                                .then(Commands.argument("seller", IntegerArgumentType.integer())
+                                        .then(Commands.argument("buyer", IntegerArgumentType.integer())
+                                                .then(Commands.argument("item", ItemArgument.item(buildContext))
+                                                        .then(Commands.argument("perDay", LongArgumentType.longArg(1))
+                                                                .then(Commands.argument("counterItem", ItemArgument.item(buildContext))
+                                                                        .then(Commands.argument("counterPerDay", LongArgumentType.longArg(1))
+                                                                                .then(Commands.argument("days", IntegerArgumentType.integer(1, 100000))
+                                                                                        .executes(VillageDebugCommand::signExchange)))))))))
+                        .then(Commands.literal("order")
+                                .then(Commands.argument("seller", IntegerArgumentType.integer())
+                                        .then(Commands.argument("buyer", IntegerArgumentType.integer())
+                                                .then(Commands.argument("item", ItemArgument.item(buildContext))
+                                                        .then(Commands.argument("total", LongArgumentType.longArg(1))
+                                                                .executes(ctx -> placeOrder(ctx, false))
+                                                                .then(Commands.argument("unitPrice", LongArgumentType.longArg(0))
+                                                                        .executes(ctx -> placeOrder(ctx, true))))))))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> listContracts(ctx, null))
+                                .then(Commands.argument("village", IntegerArgumentType.integer())
+                                        .executes(ctx -> listContracts(ctx, IntegerArgumentType.getInteger(ctx, "village")))))
+                        .then(Commands.literal("cancel")
+                                .then(Commands.argument("contractId", IntegerArgumentType.integer(1))
+                                        .then(Commands.argument("by", IntegerArgumentType.integer())
+                                                .executes(VillageDebugCommand::cancelContract)))))
                 .then(Commands.literal("village")
                         .then(addActions(Commands.literal("here"), VillageDebugCommand::villageHere, buildContext))
                         .then(addActions(Commands.argument("villageId", IntegerArgumentType.integer()),
@@ -567,6 +608,118 @@ public final class VillageDebugCommand {
     private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setGovernor(GovernorRules.generate(RandomSource.create(), today(context)));
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    // --- Contracts (phase 3, step 7) ---
+
+    private static int signContinuous(CommandContext<CommandSourceStack> context, boolean priceGiven)
+            throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        EconomyData data = EconomyData.get(level.getServer());
+        VillageEconomy seller = villageByNumber(level, IntegerArgumentType.getInteger(context, "seller")).economy();
+        VillageEconomy buyer = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
+        ResourceLocation resource = itemId(context);
+        long price = priceGiven ? LongArgumentType.getLong(context, "unitPrice") : PriceRules.exportPrice(seller, resource);
+        ContractRules.SignResult result = ContractRules.signContinuous(data, seller, buyer, resource,
+                LongArgumentType.getLong(context, "perDay"), price, IntegerArgumentType.getInteger(context, "days"));
+        return replySigned(context, result, seller, buyer);
+    }
+
+    private static int signExchange(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        EconomyData data = EconomyData.get(level.getServer());
+        VillageEconomy a = villageByNumber(level, IntegerArgumentType.getInteger(context, "seller")).economy();
+        VillageEconomy b = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
+        ResourceLocation resourceA = itemId(context);
+        ResourceLocation resourceB = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(context, "counterItem").getItem());
+        ContractRules.SignResult result = ContractRules.signExchange(data,
+                a, resourceA, LongArgumentType.getLong(context, "perDay"), PriceRules.exportPrice(a, resourceA),
+                b, resourceB, LongArgumentType.getLong(context, "counterPerDay"), PriceRules.exportPrice(b, resourceB),
+                IntegerArgumentType.getInteger(context, "days"));
+        return replySigned(context, result, a, b);
+    }
+
+    private static int placeOrder(CommandContext<CommandSourceStack> context, boolean priceGiven)
+            throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        EconomyData data = EconomyData.get(level.getServer());
+        VillageEconomy seller = villageByNumber(level, IntegerArgumentType.getInteger(context, "seller")).economy();
+        VillageEconomy buyer = villageByNumber(level, IntegerArgumentType.getInteger(context, "buyer")).economy();
+        ResourceLocation resource = itemId(context);
+        long price = priceGiven ? LongArgumentType.getLong(context, "unitPrice") : PriceRules.exportPrice(seller, resource);
+        ContractRules.SignResult result = ContractRules.placeOrder(data, seller, buyer, resource,
+                LongArgumentType.getLong(context, "total"), price);
+        return replySigned(context, result, seller, buyer);
+    }
+
+    private static int replySigned(CommandContext<CommandSourceStack> context, ContractRules.SignResult result,
+                                   VillageEconomy seller, VillageEconomy buyer) throws CommandSyntaxException {
+        if (result.status() != ContractRules.SignStatus.OK) {
+            throw CONTRACT_REFUSED.create(switch (result.status()) {
+                case SAME_VILLAGE -> "le vendeur et l'acheteur sont le même village";
+                case STRANGERS -> seller.getName() + " et " + buyer.getName() + " ne se connaissent pas (commande relation)";
+                case EMBARGO -> "embargo ou conflit entre " + seller.getName() + " et " + buyer.getName();
+                case INVALID -> "quantité, prix ou durée invalide";
+                case NO_PLACE_BUYER -> buyer.getName() + " n'a plus de place de marchand libre à son comptoir";
+                case NO_PLACE_SELLER -> seller.getName() + " n'a plus de place de marchand libre à son comptoir";
+                case OK -> "";
+            });
+        }
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        Contract contract = result.contract();
+        String state = data.getContract(contract.id()).isPresent() ? "" : " (déjà entièrement livrée)";
+        return reply(context, "Contrat " + contract.id() + " signé" + state + " : " + describeContract(data, contract));
+    }
+
+    private static String describeContract(EconomyData data, Contract contract) {
+        String seller = data.get(contract.seller()).map(VillageEconomy::getName).orElse("?");
+        String buyer = data.get(contract.buyer()).map(VillageEconomy::getName).orElse("?");
+        if (contract.type() == ContractType.DIRECT) {
+            return "commande directe, " + seller + " -> " + buyer + " : " + contract.delivered() + "/" + contract.amount()
+                    + " " + contract.resource() + " à " + contract.unitPrice() + ", jusqu'au jour "
+                    + (contract.startDay() + Config.DIRECT_ORDER_MAX_DAYS.getAsInt());
+        }
+        String goods = contract.amount() + " " + contract.resource() + " à " + contract.unitPrice();
+        String what = contract.isMutual()
+                ? "échange, " + seller + " donne " + goods + " / " + buyer + " donne " + contract.counterAmount() + " "
+                        + contract.counterResource() + " à " + contract.counterUnitPrice() + " (par jour)"
+                : "continu, " + seller + " -> " + buyer + " : " + goods + " par jour";
+        return what + ", jour " + contract.daysDone() + "/" + contract.durationDays() + ", défauts "
+                + contract.consecutiveDefaults() + " de suite (" + contract.totalDefaults() + " au total)";
+    }
+
+    private static int listContracts(CommandContext<CommandSourceStack> context, Integer villageNumber)
+            throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        EconomyData data = EconomyData.get(level.getServer());
+        VillageEconomy village = villageNumber == null ? null : villageByNumber(level, villageNumber).economy();
+        List<String> lines = new ArrayList<>();
+        lines.add(village == null ? "=== Contrats en cours ===" : "=== Contrats de " + village.getName()
+                + " (places de marchands : " + ContractRules.placesUsed(data, village.getId()) + "/"
+                + village.getMerchantCapacity() + ") ===");
+        int count = 0;
+        for (Contract contract : data.getContracts()) {
+            if (village == null || contract.involves(village.getId())) {
+                lines.add("  " + contract.id() + ". " + describeContract(data, contract));
+                count++;
+            }
+        }
+        if (count == 0) {
+            lines.add("  aucun");
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return count;
+    }
+
+    private static int cancelContract(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        EconomyData data = EconomyData.get(level.getServer());
+        int id = IntegerArgumentType.getInteger(context, "contractId");
+        VillageEconomy by = villageByNumber(level, IntegerArgumentType.getInteger(context, "by")).economy();
+        if (!ContractRules.cancel(data, id, by.getId())) {
+            throw CONTRACT_REFUSED.create("pas de contrat " + id + " pour " + by.getName());
+        }
+        return reply(context, "Contrat " + id + " annulé par " + by.getName() + " (compte comme une rupture).");
     }
 
     // --- Relations and reputation (phase 3, step 6) ---
