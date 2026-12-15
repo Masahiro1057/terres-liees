@@ -1,5 +1,6 @@
 package fr.terresliees.command;
 
+import fr.terresliees.population.ConsumptionRules;
 import fr.terresliees.governor.RightHand;
 import fr.terresliees.governor.PendingProposal;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -87,7 +88,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
- *        | needs | population &lt;n&gt; (test villages) | autonomous &lt;true|false&gt; | decide
+ *        | needs | population &lt;n&gt; [producers] (test villages) | autonomous &lt;true|false&gt; | decide
  *        | delegate &lt;true|false&gt; | advise | proposals | proposal &lt;n&gt; accept|refuse
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
@@ -295,7 +296,9 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
                 .then(Commands.literal("population")
                         .then(Commands.argument("inhabitants", IntegerArgumentType.integer(0, 100000))
-                                .executes(ctx -> setPopulation(ctx, resolver))))
+                                .executes(ctx -> setPopulation(ctx, resolver))
+                                .then(Commands.argument("producers", IntegerArgumentType.integer(0, 100000))
+                                        .executes(ctx -> setPopulation(ctx, resolver)))))
                 .then(Commands.literal("relations")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showRelations)))
                 .then(Commands.literal("relation")
@@ -761,11 +764,29 @@ public final class VillageDebugCommand {
                     + (need.incoming() > 0 ? ", à recevoir par contrat " + need.incoming() : "")
                     + ", surplus " + need.surplus());
         }
+        lines.add("Consommation par jour (stock virtuel) :");
+        for (ConsumptionRules.Rate rate : ConsumptionRules.rates()) {
+            long heads = rate.perProducer() ? economy.getProducers() : economy.getPopulation();
+            String key = rate.category().key();
+            long shortage = economy.getLastShortages().getOrDefault(key, 0L);
+            lines.add("  - " + key + " : " + formatMilli(heads * rate.milliPerHead())
+                    + (rate.perProducer() ? " (" + heads + " producteurs)" : "")
+                    + (shortage > 0 ? ", PÉNURIE de " + shortage + " depuis " + economy.getShortageDays(key) + " jour(s)" : ""));
+        }
+        lines.add("Nourriture disponible le dernier jour : " + economy.getFoodSupplyPercent() + " %"
+                + (economy.isAutonomous() ? "" : " (colonie de joueur : consomme seulement quand la colonie est inactive,"
+                + " sans effet sur le bien-être)"));
         Map<ResourceLocation, Long> surpluses = NeedsRules.surpluses(data, economy);
         lines.add("Surplus vendables : " + (surpluses.isEmpty() ? "aucun" : ""));
         surpluses.forEach((resource, amount) -> lines.add("  - " + resource + " : " + amount));
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return surpluses.size();
+    }
+
+    /** Thousandths as a decimal number, e.g. 2500 -> "2.5". */
+    private static String formatMilli(long milli) {
+        return milli % 1000 == 0 ? String.valueOf(milli / 1000)
+                : String.valueOf(milli / 1000) + "." + String.format("%03d", milli % 1000).replaceAll("0+$", "");
     }
 
     private static int setPopulation(CommandContext<CommandSourceStack> context, VillageResolver resolver)
@@ -776,7 +797,12 @@ public final class VillageDebugCommand {
         }
         int inhabitants = IntegerArgumentType.getInteger(context, "inhabitants");
         target.economy().setPopulation(inhabitants);
-        return reply(context, target.economy().getName() + " : " + inhabitants + " habitants");
+        boolean withProducers = context.getNodes().stream().anyMatch(node -> node.getNode().getName().equals("producers"));
+        if (withProducers) {
+            target.economy().setProducers(IntegerArgumentType.getInteger(context, "producers"));
+        }
+        return reply(context, target.economy().getName() + " : " + inhabitants + " habitants, dont "
+                + target.economy().getProducers() + " producteurs");
     }
 
     // --- Contracts (phase 3, step 7) ---

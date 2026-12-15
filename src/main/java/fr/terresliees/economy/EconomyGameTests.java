@@ -766,6 +766,9 @@ public final class EconomyGameTests {
         RelationRules.set(village, neighbor, -35);
         village.markNeighborsDiscovered();
         village.setPopulation(27);
+        village.setProducers(4);
+        village.recordConsumption("#c:foods", 350, 6);
+        village.setFoodSupplyPercent(70);
         boolean autonomous = !village.isAutonomous();
         village.setAutonomous(autonomous);
         village.setCenter(new net.minecraft.core.BlockPos(120, 64, -340));
@@ -809,6 +812,11 @@ public final class EconomyGameTests {
         check(helper, village.getRelation(neighbor.getId()), loaded.get(neighbor.getId()).orElseThrow().getRelation(village.getId()), "other side");
         check(helper, true, copy.areNeighborsDiscovered(), "neighbours discovered");
         check(helper, 27, copy.getPopulation(), "population");
+        check(helper, 4, copy.getProducers(), "producers");
+        check(helper, 350L, copy.getConsumptionCarry("#c:foods"), "consumption carry");
+        check(helper, village.getLastShortages(), copy.getLastShortages(), "shortages");
+        check(helper, 1, copy.getShortageDays("#c:foods"), "shortage days");
+        check(helper, 70, copy.getFoodSupplyPercent(), "food supply");
         check(helper, autonomous, copy.isAutonomous(), "autonomy");
         check(helper, new net.minecraft.core.BlockPos(120, 64, -340), copy.getCenter(), "colony center");
         check(helper, 12, copy.getPlayerReputation(PLAYER), "player reputation");

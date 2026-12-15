@@ -22,7 +22,13 @@ public final class WellbeingRules {
      * @param salariesPaid    pay actually received by the citizens on the last pay day (production pay included)
      */
     public record Input(int citizens, int adults, int housed, int employedAdults, double totalSaturation, int sick,
-                        int guards, long salariesPaid) {
+                        int guards, long salariesPaid, int foodSupplyPercent) {
+
+        /** Without a food supply limit (a player's colony, whose citizens eat for real). */
+        public Input(int citizens, int adults, int housed, int employedAdults, double totalSaturation, int sick,
+                     int guards, long salariesPaid) {
+            this(citizens, adults, housed, employedAdults, totalSaturation, sick, guards, salariesPaid, 100);
+        }
     }
 
     private WellbeingRules() {
@@ -45,13 +51,16 @@ public final class WellbeingRules {
         return new Wellbeing(food, housing, safety, employment, salary, score);
     }
 
-    /** Average saturation compared with production.wellFedSaturation. No citizen: 100. */
+    /**
+     * Average saturation compared with production.wellFedSaturation, no higher than the share of the day's food
+     * consumption that was in stock (foodSupplyPercent, phase 3 step 9a). No citizen: 100.
+     */
     static int foodGauge(Input input) {
         if (input.citizens() == 0) {
             return 100;
         }
         double average = input.totalSaturation() / input.citizens();
-        return toGauge(average / Config.WELL_FED_SATURATION.get());
+        return Math.min(toGauge(average / Config.WELL_FED_SATURATION.get()), input.foodSupplyPercent());
     }
 
     /**

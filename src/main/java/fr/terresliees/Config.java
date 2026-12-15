@@ -622,6 +622,18 @@ public class Config {
             .defineListAllowEmpty("basicNeeds", List.of("#c:foods=3", "#minecraft:logs=2", "#c:tools=0.2"),
                     () -> "", Config::isNeed);
 
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> CONSUMPTION_PER_INHABITANT = BUILDER
+            .comment("Daily consumption (phase 3, step 9a): \"category=units per inhabitant per day\" (item or #tag,",
+                    "decimals allowed). Taken from the village's virtual stock, the largest stock of the category first.",
+                    "The first category is food: its shortage lowers the food gauge of autonomous villages.",
+                    "A player's colony only consumes on days its colony is not active (otherwise its citizens eat for real).")
+            .defineListAllowEmpty("consumptionPerInhabitant", List.of("#c:foods=1", "#minecraft:logs=0.2"),
+                    () -> "", Config::isNeed);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> CONSUMPTION_PER_PRODUCER = BUILDER
+            .comment("Daily wear per producing worker: \"category=units per worker per day\" (0.02: one tool in 50 days).")
+            .defineListAllowEmpty("consumptionPerProducer", List.of("#c:tools=0.02"), () -> "", Config::isNeed);
+
     public static final ModConfigSpec.IntValue PRUDENCE_RESERVE_MAX_PERCENT = BUILDER
             .comment("Safety reserve kept on top of a need's target (or of the stock, for a resource that is no need),",
                     "as a percentage at prudence 100; it grows with the governor's prudence (0 at prudence 0).")

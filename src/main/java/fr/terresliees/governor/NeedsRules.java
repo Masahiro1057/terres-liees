@@ -57,8 +57,13 @@ public final class NeedsRules {
 
     /** The configured needs, in config order (the first one is food). */
     public static List<NeedCategory> categories() {
+        return parse(Config.BASIC_NEEDS.get());
+    }
+
+    /** Parses "category=amount" config entries (needs, consumption). */
+    public static List<NeedCategory> parse(List<? extends String> entries) {
         List<NeedCategory> result = new ArrayList<>();
-        for (String entry : Config.BASIC_NEEDS.get()) {
+        for (String entry : entries) {
             String[] parts = entry.split("=");
             if (parts.length == 2) {
                 try {

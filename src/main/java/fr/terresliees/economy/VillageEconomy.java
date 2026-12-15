@@ -81,6 +81,16 @@ public class VillageEconomy {
     private BlockPos center;
     /** What the governor (or right hand) decided last, for the debug command (phase 3, step 8). */
     private String lastDecision = "";
+    /** Producing workers of the last economy day (phase 3, step 9a: tool wear). */
+    private int producers;
+    /** Thousandths of a unit of each consumption category not consumed yet (phase 3, step 9a). */
+    private final Map<String, Long> consumptionCarry = new HashMap<>();
+    /** Units of each consumption category missing on the last day it consumed (phase 3, step 9a). */
+    private final Map<String, Long> lastShortages = new LinkedHashMap<>();
+    /** Days in a row each consumption category has been short (phase 3, step 9a). */
+    private final Map<String, Integer> shortageDays = new HashMap<>();
+    /** Share of the last day's food consumption that was in stock, 0-100 (phase 3, step 9a). */
+    private int foodSupplyPercent = 100;
     /** Inhabitants (phase 3, step 8a): the colony's citizens, or set by command for a test village. */
     private int population;
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
@@ -484,6 +494,53 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Consumption (phase 3, step 9a): change through ConsumptionRules ---
+
+    public int getProducers() {
+        return producers;
+    }
+
+    public void setProducers(int producers) {
+        if (producers != this.producers) {
+            this.producers = Math.max(0, producers);
+            onChange.run();
+        }
+    }
+
+    public long getConsumptionCarry(String category) {
+        return consumptionCarry.getOrDefault(category, 0L);
+    }
+
+    public Map<String, Long> getLastShortages() {
+        return Collections.unmodifiableMap(lastShortages);
+    }
+
+    public int getShortageDays(String category) {
+        return shortageDays.getOrDefault(category, 0);
+    }
+
+    public int getFoodSupplyPercent() {
+        return foodSupplyPercent;
+    }
+
+    /** Records one day of consumption of a category: the carry left and what was missing. */
+    public void recordConsumption(String category, long carry, long shortage) {
+        consumptionCarry.put(category, carry);
+        if (shortage > 0) {
+            lastShortages.put(category, shortage);
+            shortageDays.merge(category, 1, Integer::sum);
+        } else {
+            lastShortages.remove(category);
+            shortageDays.remove(category);
+        }
+        onChange.run();
+    }
+
+    public void setFoodSupplyPercent(int percent) {
+        foodSupplyPercent = Math.max(0, Math.min(100, percent));
+        onChange.run();
+    }
+
     // --- Population (phase 3, step 8a) ---
 
     public int getPopulation() {
@@ -783,6 +840,17 @@ public class VillageEconomy {
         tag.put("relations", relationList);
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
         tag.putInt("population", population);
+        tag.putInt("producers", producers);
+        tag.putInt("foodSupplyPercent", foodSupplyPercent);
+        CompoundTag carryTag = new CompoundTag();
+        consumptionCarry.forEach(carryTag::putLong);
+        tag.put("consumptionCarry", carryTag);
+        CompoundTag shortageTag = new CompoundTag();
+        lastShortages.forEach(shortageTag::putLong);
+        tag.put("lastShortages", shortageTag);
+        CompoundTag shortageDaysTag = new CompoundTag();
+        shortageDays.forEach(shortageDaysTag::putInt);
+        tag.put("shortageDays", shortageDaysTag);
         tag.putBoolean("autonomous", autonomous);
         tag.putBoolean("delegated", delegated);
         if (center != null) {
@@ -880,6 +948,14 @@ public class VillageEconomy {
         }
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
         economy.population = tag.getInt("population");
+        economy.producers = tag.getInt("producers");
+        economy.foodSupplyPercent = tag.contains("foodSupplyPercent") ? tag.getInt("foodSupplyPercent") : 100;
+        CompoundTag carryTag = tag.getCompound("consumptionCarry");
+        carryTag.getAllKeys().forEach(key -> economy.consumptionCarry.put(key, carryTag.getLong(key)));
+        CompoundTag shortageTag = tag.getCompound("lastShortages");
+        shortageTag.getAllKeys().forEach(key -> economy.lastShortages.put(key, shortageTag.getLong(key)));
+        CompoundTag shortageDaysTag = tag.getCompound("shortageDays");
+        shortageDaysTag.getAllKeys().forEach(key -> economy.shortageDays.put(key, shortageDaysTag.getInt(key)));
         // Saved before step 8: test villages are autonomous, colonies belong to players.
         economy.autonomous = tag.contains("autonomous") ? tag.getBoolean("autonomous") : economy.getId().isTest();
         economy.delegated = tag.getBoolean("delegated");

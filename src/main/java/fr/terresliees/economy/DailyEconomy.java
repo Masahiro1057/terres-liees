@@ -1,5 +1,8 @@
 package fr.terresliees.economy;
 
+import java.util.Map;
+import java.util.HashMap;
+import fr.terresliees.population.ConsumptionRules;
 import java.util.ArrayList;
 import fr.terresliees.governor.RightHand;
 import fr.terresliees.governor.PendingProposal;
@@ -70,6 +73,7 @@ public final class DailyEconomy {
                 // Each missed day is run in full, one after the other: production, taxes, pay, GDP check
                 // (pricing several days at once would round differently from day by day).
                 List<WorkerOutput> workers = VillageService.workerOutputs(colony, economy);
+                economy.setProducers(workers.size()); // tool wear (phase 3, step 9a)
                 List<SalaryRules.CitizenPay> citizens = VillageService.citizens(colony, workers);
                 for (EconomyDay.Result result : EconomyDay.run(economy, workers, citizens, days)) {
                     produced += result.unitsProduced();
@@ -95,6 +99,10 @@ public final class DailyEconomy {
         RandomSource random = server.overworld().getRandom();
         int successions = 0;
         int villagerDeaths = 0;
+        Map<VillageId, IColony> colonies = new HashMap<>();
+        for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
+            colonies.put(VillageService.idOf(colony), colony);
+        }
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
             for (VillageEconomy economy : data.getAll()) {
@@ -105,6 +113,14 @@ public final class DailyEconomy {
                 }
             }
             ContractRules.runDay(data, today); // supply contracts (phase 3, step 7)
+            // Daily consumption (phase 3, step 9a), after the day's deliveries and before the governors look at
+            // their needs. A player's colony only consumes from its virtual stock when its colony is not active.
+            for (VillageEconomy economy : data.getAll()) {
+                IColony colony = colonies.get(economy.getId());
+                if (ConsumptionRules.consumesToday(economy, colony != null && colony.isActive())) {
+                    ConsumptionRules.consumeDay(economy);
+                }
+            }
             // Governors decide, right hands recommend; new contracts start tomorrow (phase 3, steps 8b and 8c).
             List<PendingProposal> newProposals = new ArrayList<>(GovernorDecisions.runDay(data));
             newProposals.addAll(RightHand.runDay(data, today));
