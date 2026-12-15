@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.diplomacy.RelationRules;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -21,7 +22,9 @@ public final class VillageTrade {
         NOT_ENOUGH_STOCK,
         NOT_ENOUGH_MONEY,
         /** The amounts are too large to be represented (overflow). */
-        TOO_LARGE
+        TOO_LARGE,
+        /** Embargo or conflict between the two villages (phase 3, step 6). */
+        EMBARGO
     }
 
     private VillageTrade() {
@@ -38,6 +41,9 @@ public final class VillageTrade {
         }
         if (amount <= 0 || unitPrice < 0) {
             return Result.INVALID_AMOUNT;
+        }
+        if (RelationRules.tradeBlocked(seller, buyer)) {
+            return Result.EMBARGO;
         }
 
         // 1. Check everything first.
@@ -63,6 +69,7 @@ public final class VillageTrade {
         buyer.withdraw(total);
         seller.deposit(total);
         seller.recordSale(resource, amount); // demand for the seller's goods (step 10)
+        RelationRules.onTrade(seller, buyer); // relations (phase 3, step 6)
         return Result.SUCCESS;
     }
 }

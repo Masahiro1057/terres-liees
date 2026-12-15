@@ -515,6 +515,54 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Relations and reputation (phase 3, step 6) ---
+
+    static {
+        BUILDER.comment("Relations between villages: one gauge from -100 to +100 per pair of villages that know each other.")
+                .push("relations");
+    }
+
+    public static final ModConfigSpec.IntValue RELATION_ALLY_THRESHOLD = BUILDER
+            .comment("Allies from this value up.")
+            .defineInRange("allyThreshold", 50, -100, 100);
+
+    public static final ModConfigSpec.IntValue RELATION_TENSE_THRESHOLD = BUILDER
+            .comment("Tense at this value or below (and above the embargo threshold). Neutral between tense and ally.")
+            .defineInRange("tenseThreshold", -20, -100, 100);
+
+    public static final ModConfigSpec.IntValue RELATION_EMBARGO_THRESHOLD = BUILDER
+            .comment("Embargo at this value or below: no trade between the two villages.")
+            .defineInRange("embargoThreshold", -50, -100, 100);
+
+    public static final ModConfigSpec.IntValue RELATION_CONFLICT_THRESHOLD = BUILDER
+            .comment("Conflict at this value or below: no trade either.")
+            .defineInRange("conflictThreshold", -80, -100, 100);
+
+    public static final ModConfigSpec.IntValue RELATION_DECAY_PER_DAY = BUILDER
+            .comment("Each day, every gauge moves back towards 0 (neutral) by this much.")
+            .defineInRange("decayPerDay", 1, 0, 200);
+
+    public static final ModConfigSpec.IntValue RELATION_PER_TRADE = BUILDER
+            .comment("A trade between two villages that know each other raises their gauge by this much.")
+            .defineInRange("relationPerTrade", 1, 0, 200);
+
+    public static final ModConfigSpec.IntValue KNOWN_NEIGHBORS = BUILDER
+            .comment("A new village knows this many of its nearest neighbours from the start (each one knows it too).")
+            .defineInRange("knownNeighbors", 3, 0, 100);
+
+    public static final ModConfigSpec.IntValue KNOWN_NEIGHBORS_RADIUS = BUILDER
+            .comment("...within this distance in blocks (between colony centers, same dimension).")
+            .defineInRange("knownNeighborsRadius", 2000, 0, 1_000_000);
+
+    public static final ModConfigSpec.IntValue REPUTATION_EMERALDS_PER_POINT = BUILDER
+            .comment("A player's reputation with a village (-100 to +100) goes up by one point per this many emeralds",
+                    "of value traded at its trading post (rounded down per trade).")
+            .defineInRange("reputationEmeraldsPerPoint", 8, 1, 100000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

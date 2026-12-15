@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.diplomacy.RelationRules;
+import fr.terresliees.diplomacy.ReputationRules;
 import fr.terresliees.population.OldAgeRules;
 import fr.terresliees.population.Wellbeing;
 import fr.terresliees.governor.GovernorRules;
@@ -756,6 +758,10 @@ public final class EconomyGameTests {
         data.setLastProcessedDay(12);
         village.setCitizenBirthDay(4, -150);
         village.setWellbeing(new Wellbeing(80, 60, 40, 100, 20, 60));
+        VillageEconomy neighbor = data.createTestVillage(Level.OVERWORLD, "Voisin");
+        RelationRules.set(village, neighbor, -35);
+        village.markNeighborsDiscovered();
+        ReputationRules.set(village, PLAYER, 12);
         village.markCitizenAgesTracked();
         data.nextCalendarDay();
         data.nextCalendarDay();
@@ -783,6 +789,10 @@ public final class EconomyGameTests {
         check(helper, village.getCitizenBirthDays(), copy.getCitizenBirthDays(), "citizens' birth days");
         check(helper, true, copy.areCitizenAgesTracked(), "ages tracked");
         check(helper, village.getWellbeing(), copy.getWellbeing(), "well-being");
+        check(helper, village.getRelations(), copy.getRelations(), "relations");
+        check(helper, -35, loaded.get(neighbor.getId()).orElseThrow().getRelation(village.getId()), "other side");
+        check(helper, true, copy.areNeighborsDiscovered(), "neighbours discovered");
+        check(helper, 12, copy.getPlayerReputation(PLAYER), "player reputation");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");

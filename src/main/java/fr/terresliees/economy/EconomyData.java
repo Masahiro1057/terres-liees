@@ -87,6 +87,7 @@ public class EconomyData extends SavedData {
     /** Forgets a village, for example when its colony is deleted. */
     public void remove(VillageId id) {
         if (villages.remove(id) != null) {
+            villages.values().forEach(other -> other.forgetVillage(id)); // relations (phase 3, step 6)
             setDirty();
         }
     }

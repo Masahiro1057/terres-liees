@@ -2,6 +2,7 @@ package fr.terresliees.economy;
 
 import fr.terresliees.building.BuildingTradingPost;
 import fr.terresliees.building.TradingPostRules;
+import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.population.AgeGroup;
 import fr.terresliees.population.AgeRules;
 import fr.terresliees.population.OldAgeRules;
@@ -18,6 +19,7 @@ import java.util.Map;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
+import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.jobs.IJob;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.inventory.InventoryCitizen;
@@ -89,6 +91,9 @@ public final class VillageService {
             economy.setSpecialty(SpecialtyRules.chooseSpecialty(economy.getNaturalResources()));
         }
         updateLevel(colony, economy);
+        if (!economy.areNeighborsDiscovered()) {
+            discoverNeighbors(level, colony, economy);
+        }
         syncAges(colony, economy);
         updateProductions(colony, economy);
         updateTradingPost(colony, economy);
@@ -184,6 +189,26 @@ public final class VillageService {
                 other.onDeath(citizen.getId()); // forget it as a sibling, partner or child
             }
         }
+    }
+
+    /**
+     * The village gets to know its nearest neighbours (phase 3, step 6): the relations.knownNeighbors nearest
+     * MineColonies colonies of the same dimension within relations.knownNeighborsRadius blocks (between colony
+     * centers). Both sides know each other, with a neutral gauge. Done once per village.
+     */
+    public static void discoverNeighbors(ServerLevel level, IColony colony, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(level.getServer());
+        List<RelationRules.Candidate> candidates = new ArrayList<>();
+        for (IColony other : IColonyManager.getInstance().getAllColonies()) {
+            if (other.getID() == colony.getID() || !other.getDimension().equals(colony.getDimension())) {
+                continue;
+            }
+            candidates.add(new RelationRules.Candidate(idOf(other), (long) colony.getCenter().distSqr(other.getCenter())));
+        }
+        for (VillageId neighbor : RelationRules.nearestNeighbors(candidates)) {
+            RelationRules.meet(economy, data.getOrCreate(neighbor));
+        }
+        economy.markNeighborsDiscovered();
     }
 
     /**

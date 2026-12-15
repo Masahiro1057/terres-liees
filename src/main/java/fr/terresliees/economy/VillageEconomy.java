@@ -64,6 +64,12 @@ public class VillageEconomy {
     private final Map<Integer, Long> citizenBirthDays = new HashMap<>();
     /** False until the citizens' ages are first set (AgeRules.syncAges): then the citizens already there get ages. */
     private boolean citizenAgesTracked;
+    /** Villages this one knows, with the relation gauge of the pair (phase 3, step 6). See RelationRules. */
+    private final Map<VillageId, Integer> relations = new LinkedHashMap<>();
+    /** True once the nearest neighbours were given (phase 3, step 6). */
+    private boolean neighborsDiscovered;
+    /** Reputation of each player with this village, -100 to +100 (phase 3, step 6). */
+    private final Map<UUID, Integer> playerReputations = new LinkedHashMap<>();
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
     private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
@@ -345,6 +351,63 @@ public class VillageEconomy {
         }
     }
 
+    // --- Relations and reputation (phase 3, step 6) ---
+
+    public Map<VillageId, Integer> getRelations() {
+        return Collections.unmodifiableMap(relations);
+    }
+
+    public boolean knows(VillageId other) {
+        return relations.containsKey(other);
+    }
+
+    /** The relation gauge with another village, 0 (neutral) if they do not know each other. */
+    public int getRelation(VillageId other) {
+        return relations.getOrDefault(other, 0);
+    }
+
+    /** Sets this village's side of a relation only: use RelationRules, which keeps both sides equal. */
+    public void setRelationValue(VillageId other, int value) {
+        Integer old = relations.put(other, value);
+        if (old == null || old != value) {
+            onChange.run();
+        }
+    }
+
+    /** Forgets another village (this side only: use RelationRules.forget). */
+    public void forgetVillage(VillageId other) {
+        if (relations.remove(other) != null) {
+            onChange.run();
+        }
+    }
+
+    public boolean areNeighborsDiscovered() {
+        return neighborsDiscovered;
+    }
+
+    public void markNeighborsDiscovered() {
+        if (!neighborsDiscovered) {
+            neighborsDiscovered = true;
+            onChange.run();
+        }
+    }
+
+    public int getPlayerReputation(UUID player) {
+        return playerReputations.getOrDefault(player, 0);
+    }
+
+    public Map<UUID, Integer> getPlayerReputations() {
+        return Collections.unmodifiableMap(playerReputations);
+    }
+
+    /** Sets a player's reputation (use ReputationRules, which keeps it within -100..100). */
+    public void setPlayerReputation(UUID player, int value) {
+        Integer old = playerReputations.put(player, value);
+        if (old == null || old != value) {
+            onChange.run();
+        }
+    }
+
     // --- Well-being (phase 3, step 5) ---
 
     /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
@@ -621,6 +684,23 @@ public class VillageEconomy {
         if (wellbeing != null) {
             tag.put("wellbeing", wellbeing.save());
         }
+        ListTag relationList = new ListTag();
+        relations.forEach((other, value) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.put("village", other.save());
+            entry.putInt("value", value);
+            relationList.add(entry);
+        });
+        tag.put("relations", relationList);
+        tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
+        ListTag reputationList = new ListTag();
+        playerReputations.forEach((player, value) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("player", player);
+            entry.putInt("value", value);
+            reputationList.add(entry);
+        });
+        tag.put("playerReputations", reputationList);
         tag.putInt("tradingPostLevel", tradingPostLevel);
         tag.putInt("merchantCapacity", merchantCapacity);
         ListTag credits = new ListTag();
@@ -697,6 +777,15 @@ public class VillageEconomy {
         economy.citizenAgesTracked = tag.getBoolean("citizenAgesTracked");
         if (tag.contains("wellbeing")) {
             economy.wellbeing = Wellbeing.load(tag.getCompound("wellbeing"));
+        }
+        for (Tag element : tag.getList("relations", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.relations.put(VillageId.load(entry.getCompound("village")), entry.getInt("value"));
+        }
+        economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
+        for (Tag element : tag.getList("playerReputations", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            economy.playerReputations.put(entry.getUUID("player"), entry.getInt("value"));
         }
         economy.tradingPostLevel = tag.getInt("tradingPostLevel");
         economy.merchantCapacity = tag.getInt("merchantCapacity");

@@ -1,5 +1,9 @@
 package fr.terresliees.command;
 
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.commands.arguments.EntityArgument;
+import fr.terresliees.diplomacy.ReputationRules;
+import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.population.WellbeingRules;
 import fr.terresliees.population.Wellbeing;
 import java.util.EnumMap;
@@ -73,6 +77,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * actions: info | workers | citizens | prices | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
+ *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
+ *        | reputation &lt;player&gt; set &lt;value&gt;
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
@@ -99,6 +105,8 @@ public final class VillageDebugCommand {
             Component.literal("Impossible : un village de test n'a pas de colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
+    private static final SimpleCommandExceptionType SAME_VILLAGE = new SimpleCommandExceptionType(
+            Component.literal("Il faut un autre village que celui-ci."));
     private static final DynamicCommandExceptionType UNKNOWN_CITIZEN = new DynamicCommandExceptionType(
             id -> Component.literal("Habitant inconnu : " + id + " (voir la commande citizens)"));
     private static final DynamicCommandExceptionType UNKNOWN_TRAIT = new DynamicCommandExceptionType(
@@ -209,6 +217,23 @@ public final class VillageDebugCommand {
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("relations")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showRelations)))
+                .then(Commands.literal("relation")
+                        .then(Commands.argument("other", IntegerArgumentType.integer())
+                                .then(Commands.literal("set")
+                                        .then(Commands.argument("value", IntegerArgumentType.integer(RelationRules.MIN, RelationRules.MAX))
+                                                .executes(ctx -> run(ctx, resolver, (c, e) -> changeRelation(c, e, false)))))
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("value", IntegerArgumentType.integer(-200, 200))
+                                                .executes(ctx -> run(ctx, resolver, (c, e) -> changeRelation(c, e, true)))))
+                                .then(Commands.literal("forget")
+                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::forgetRelation)))))
+                .then(Commands.literal("reputation")
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .then(Commands.literal("set")
+                                        .then(Commands.argument("value", IntegerArgumentType.integer(ReputationRules.MIN, ReputationRules.MAX))
+                                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setReputation))))))
                 .then(Commands.literal("wellbeing")
                         .executes(ctx -> showWellbeing(ctx, resolver)))
                 .then(Commands.literal("citizen")
@@ -308,6 +333,10 @@ public final class VillageDebugCommand {
             lines.add("Population : " + groups.getOrDefault(AgeGroup.CHILD, 0) + " enfant(s), "
                     + groups.getOrDefault(AgeGroup.ADULT, 0) + " adulte(s), "
                     + groups.getOrDefault(AgeGroup.ELDER, 0) + " ancien(s)");
+        }
+        lines.add("Villages connus : " + economy.getRelations().size() + " (détail : commande relations)");
+        if (context.getSource().getEntity() instanceof ServerPlayer player) {
+            lines.add("Votre réputation : " + economy.getPlayerReputation(player.getUUID()));
         }
         Wellbeing wellbeing = economy.getWellbeing();
         lines.add(wellbeing == null ? "Bien-être : pas encore calculé (au prochain passage du jour)"
@@ -540,6 +569,69 @@ public final class VillageDebugCommand {
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
     }
 
+    // --- Relations and reputation (phase 3, step 6) ---
+
+    private static String describeRelation(int value) {
+        return (value > 0 ? "+" : "") + value + ", " + RelationRules.state(value).label();
+    }
+
+    private static int showRelations(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Relations de " + economy.getName() + " : " + economy.getRelations().size() + " village(s) connu(s) ===");
+        economy.getRelations().forEach((other, value) -> {
+            String name = data.get(other).map(VillageEconomy::getName).orElse("?");
+            lines.add("  - " + name + " [" + other.colonyId() + "] : " + describeRelation(value));
+        });
+        lines.add("Réputation des joueurs :" + (economy.getPlayerReputations().isEmpty() ? " aucune" : ""));
+        var server = context.getSource().getServer();
+        economy.getPlayerReputations().forEach((uuid, value) -> {
+            ServerPlayer online = server.getPlayerList().getPlayer(uuid);
+            lines.add("  - " + (online != null ? online.getGameProfile().getName() : uuid.toString()) + " : " + value);
+        });
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return economy.getRelations().size();
+    }
+
+    private static VillageEconomy otherVillage(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        VillageEconomy other = villageByNumber(context.getSource().getLevel(),
+                IntegerArgumentType.getInteger(context, "other")).economy();
+        if (other.getId().equals(economy.getId())) {
+            throw SAME_VILLAGE.create();
+        }
+        return other;
+    }
+
+    private static int changeRelation(CommandContext<CommandSourceStack> context, VillageEconomy economy, boolean add)
+            throws CommandSyntaxException {
+        VillageEconomy other = otherVillage(context, economy);
+        int value = IntegerArgumentType.getInteger(context, "value");
+        if (add) {
+            RelationRules.meet(economy, other);
+            RelationRules.change(economy, other, value);
+        } else {
+            RelationRules.set(economy, other, value);
+        }
+        return reply(context, economy.getName() + " / " + other.getName() + " : "
+                + describeRelation(economy.getRelation(other.getId())));
+    }
+
+    private static int forgetRelation(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        VillageEconomy other = otherVillage(context, economy);
+        RelationRules.forget(economy, other);
+        return reply(context, economy.getName() + " et " + other.getName() + " ne se connaissent plus.");
+    }
+
+    private static int setReputation(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        ServerPlayer player = EntityArgument.getPlayer(context, "player");
+        ReputationRules.set(economy, player.getUUID(), IntegerArgumentType.getInteger(context, "value"));
+        return reply(context, "Réputation de " + player.getGameProfile().getName() + " auprès de " + economy.getName()
+                + " : " + economy.getPlayerReputation(player.getUUID()));
+    }
+
     // --- Well-being (phase 3, step 5) ---
 
     private static String describeGauges(Wellbeing wellbeing) {
@@ -663,6 +755,7 @@ public final class VillageDebugCommand {
                 case NOT_ENOUGH_STOCK -> seller.getName() + " n'a que " + seller.getStock(resource) + " " + resource;
                 case NOT_ENOUGH_MONEY -> buyer.getName() + " n'a que " + buyer.getTreasury() + " dans son trésor";
                 case TOO_LARGE -> "montants trop grands";
+                case EMBARGO -> "embargo ou conflit entre " + seller.getName() + " et " + buyer.getName();
                 case SUCCESS -> "";
             });
         }

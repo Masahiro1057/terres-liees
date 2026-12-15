@@ -7,6 +7,7 @@ import com.minecolonies.api.colony.IColonyManager;
 
 import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
+import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.governor.GovernorService;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -92,6 +93,7 @@ public final class DailyEconomy {
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
             for (VillageEconomy economy : data.getAll()) {
+                RelationRules.decay(economy); // relations move back towards neutral (phase 3, step 6)
                 if (GovernorService.liveOneDay(economy, today, random) != null) {
                     successions++;
                 }

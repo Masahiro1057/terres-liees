@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.diplomacy.ReputationRules;
 import fr.terresliees.Config;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -243,6 +244,7 @@ public final class PlayerTrade {
             village.setPlayerCredit(player, creditAfter);
             village.addPurchasedToday(player, resource, units);
             village.recordSale(resource, units); // players' purchases are demand too (step 10)
+            ReputationRules.onPlayerTrade(village, player, total); // phase 3, step 6
             return new Outcome(Status.SUCCESS, units, total, emeralds, 0, creditAfter);
         } catch (ArithmeticException e) {
             return Outcome.failure(Status.TOO_LARGE);
@@ -287,6 +289,7 @@ public final class PlayerTrade {
             village.withdraw(total); // within the budget, so always possible
             village.addStock(resource, units);
             village.setPlayerCredit(player, creditAfter);
+            ReputationRules.onPlayerTrade(village, player, total); // phase 3, step 6
             return new Outcome(Status.SUCCESS, units, total, 0, emeralds, creditAfter);
         } catch (ArithmeticException e) {
             return Outcome.failure(Status.TOO_LARGE);
