@@ -4,6 +4,7 @@ import fr.terresliees.building.BuildingTradingPost;
 import fr.terresliees.building.TradingPostRules;
 import fr.terresliees.population.AgeGroup;
 import fr.terresliees.population.AgeRules;
+import fr.terresliees.population.OldAgeRules;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -18,14 +19,17 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.jobs.IJob;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.inventory.InventoryCitizen;
+import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.eventbus.events.colony.ColonyCreatedModEvent;
 import com.minecolonies.api.eventbus.events.colony.ColonyDeletedModEvent;
 import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent;
 
 import fr.terresliees.TerresLiees;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -124,6 +128,59 @@ public final class VillageService {
             citizens.add(new AgeRules.CitizenStatus(citizen.getId(), citizen.isChild()));
         }
         AgeRules.syncAges(economy, citizens, today(colony), colony.getWorld().getRandom());
+    }
+
+    /**
+     * Death of old age (phase 3, step 4), run once per calendar day: draws who dies (OldAgeRules.drawDeaths), removes
+     * each one from the colony, then returns its savings to the treasury and forgets its age (OldAgeRules.onDeath).
+     * If the citizen's entity is loaded, it dies the normal MineColonies way (like MineColonies' own kill command:
+     * work stopped, grave, death message); otherwise its data is removed from the colony (home, workplace and work
+     * orders included). A citizen that cannot be removed is left alive and its village data unchanged.
+     *
+     * @return the number of citizens who died
+     */
+    public static int oldAgeDeaths(IColony colony, VillageEconomy economy, long today, RandomSource random) {
+        List<AgeRules.CitizenStatus> statuses = new ArrayList<>();
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            statuses.add(new AgeRules.CitizenStatus(citizen.getId(), citizen.isChild()));
+        }
+        int deaths = 0;
+        for (int citizenId : OldAgeRules.drawDeaths(economy, statuses, today, random)) {
+            ICitizenData citizen = colony.getCitizenManager().getCivilian(citizenId);
+            if (citizen == null) {
+                continue;
+            }
+            String name = citizen.getName();
+            Long birthDay = economy.getCitizenBirthDay(citizenId);
+            int age = birthDay == null ? 0 : AgeRules.ageYears(birthDay, today);
+            try {
+                removeFromColony(colony, citizen);
+            } catch (RuntimeException e) {
+                TerresLiees.LOGGER.error("Village {}: could not remove {} who died of old age", economy.getName(), name, e);
+                continue;
+            }
+            long savings = OldAgeRules.onDeath(economy, citizenId);
+            deaths++;
+            TerresLiees.LOGGER.info("Village {}: {} died of old age at {}, savings {} returned to the treasury",
+                    economy.getName(), name, age, savings);
+            MessageUtils.format(Component.literal("[Terres Liées] " + name + " est mort(e) de vieillesse à " + age
+                    + " ans.")).sendTo(colony).forManagers();
+        }
+        return deaths;
+    }
+
+    private static void removeFromColony(IColony colony, ICitizenData citizen) {
+        var entity = citizen.getEntity();
+        if (entity.isPresent() && entity.get().isAlive() && colony.getWorld() instanceof ServerLevel level) {
+            entity.get().die(level.damageSources().generic());
+        }
+        // die() normally removes the citizen's data; if the entity was not loaded (or did not), remove it here.
+        if (colony.getCitizenManager().getCivilian(citizen.getId()) != null) {
+            colony.getCitizenManager().removeCivilian(citizen);
+            for (ICitizenData other : colony.getCitizenManager().getCitizens()) {
+                other.onDeath(citizen.getId()); // forget it as a sibling, partner or child
+            }
+        }
     }
 
     /** Today on the mod's calendar (phase 3, step 2). */

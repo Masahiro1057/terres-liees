@@ -145,4 +145,18 @@ public final class SalaryRules {
         }
         return total;
     }
+
+    /**
+     * A citizen died (phase 3, step 4): all its savings go back to the treasury now. The money only moves from the
+     * wallet to the treasury, so treasury + wallets does not change.
+     *
+     * @return the amount returned
+     */
+    public static long returnSavings(VillageEconomy village, int citizenId) {
+        long savings = village.takeFromWallet(citizenId, Long.MAX_VALUE);
+        if (savings > 0) {
+            village.deposit(savings);
+        }
+        return savings;
+    }
 }

@@ -317,6 +317,13 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    /** Forgets the age of one citizen (died of old age). */
+    public void forgetCitizenAge(int citizenId) {
+        if (citizenBirthDays.remove(citizenId) != null) {
+            onChange.run();
+        }
+    }
+
     /** Forgets the ages of citizens who are no longer in the village. */
     public void forgetCitizenAgesExcept(Set<Integer> citizenIds) {
         if (citizenBirthDays.keySet().retainAll(citizenIds)) {

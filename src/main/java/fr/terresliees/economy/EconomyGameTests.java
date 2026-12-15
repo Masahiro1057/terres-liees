@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.population.OldAgeRules;
 import fr.terresliees.governor.GovernorRules;
 import net.minecraft.nbt.Tag;
 import fr.terresliees.governor.Priority;
@@ -666,6 +667,30 @@ public final class EconomyGameTests {
         check(helper, 8L, new GdpCheck(192, 150, 192, 150, 8).gap(), "uncounted aid detected");
         // Goods valued in the GDP that never entered the stocks: gap = their value.
         check(helper, 40L, new GdpCheck(192, 150, 152, 150, 0).gap(), "missing stock entry detected");
+        helper.succeed();
+    }
+
+    // --- Death of old age (phase 3, step 4) ---
+
+    @GameTest(template = EMPTY)
+    public static void deadVillagerSavingsGoToTreasury(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Valbrume");
+        village.addToWallet(7, 42);
+        village.addToWallet(8, 10);
+        village.setCitizenBirthDay(7, -800);
+        village.setCitizenBirthDay(8, -300);
+        long treasury = village.getTreasury();
+        long total = SalaryRules.totalMoney(village);
+
+        check(helper, 42L, OldAgeRules.onDeath(village, 7), "savings returned");
+        check(helper, treasury + 42, village.getTreasury(), "treasury");
+        check(helper, 0L, village.getWallet(7), "wallet emptied");
+        check(helper, null, village.getCitizenBirthDay(7), "age forgotten");
+        check(helper, total, SalaryRules.totalMoney(village), "no money created or destroyed");
+        check(helper, 10L, village.getWallet(8), "other citizens untouched");
+        check(helper, -300L, village.getCitizenBirthDay(8), "other ages untouched");
+        check(helper, 0L, OldAgeRules.onDeath(village, 99), "unknown citizen: nothing to return");
         helper.succeed();
     }
 

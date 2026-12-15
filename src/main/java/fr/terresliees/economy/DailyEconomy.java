@@ -82,10 +82,12 @@ public final class DailyEconomy {
             }
             economy.startNewDay(); // trading post: new daily limits (step 11)
         }
-        // Calendar and governors (phase 3, step 2): one calendar day per economy day, governors may die each day.
+        // Calendar (phase 3, step 2): one calendar day per economy day. Each day, governors (step 2) and villagers
+        // (step 4) may die of old age.
         EconomyData data = EconomyData.get(server);
         RandomSource random = server.overworld().getRandom();
         int successions = 0;
+        int villagerDeaths = 0;
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
             for (VillageEconomy economy : data.getAll()) {
@@ -93,9 +95,18 @@ public final class DailyEconomy {
                     successions++;
                 }
             }
+            for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
+                if (colony.getWorld() == null) {
+                    continue;
+                }
+                VillageEconomy economy = data.get(VillageService.idOf(colony)).orElse(null);
+                if (economy != null) {
+                    villagerDeaths += VillageService.oldAgeDeaths(colony, economy, today, random);
+                }
+            }
         }
-        if (successions > 0) {
-            TerresLiees.LOGGER.info("{} governor succession(s)", successions);
+        if (successions > 0 || villagerDeaths > 0) {
+            TerresLiees.LOGGER.info("{} governor succession(s), {} villager death(s) of old age", successions, villagerDeaths);
         }
         TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {}",
                 days, villages, produced, totalGdp);

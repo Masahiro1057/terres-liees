@@ -36,7 +36,7 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 | `/terresliees village <village> stock remove <objet> <quantité>` | Retire une ressource des stocks. Refusé s'il n'y en a pas assez. |
 | `/terresliees village <village> level <1-3>` | Force le niveau de spécialité. Il remonte tout seul si la colonie est assez grande. |
 | `/terresliees village <village> specialty <spécialité>` | Force la spécialité : `NONE`, `WOOD`, `ORE`, `FISHING` ou `CONSTRUCTION`. |
-| `/terresliees village <village> citizen <numéro> age <années>` | Change l'âge d'un habitant (numéro donné par `citizens`), par exemple `age 65` pour en faire un ancien. Un habitant adulte pour MineColonies ne peut pas avoir moins de 18 ans : il y revient au prochain passage. |
+| `/terresliees village <village> citizen <numéro> age <années>` | Change l'âge d'un habitant (numéro donné par `citizens`), par exemple `age 65` pour en faire un ancien, ou `age 1100` pour qu'il meure de vieillesse à coup sûr au prochain `/terresliees runday` (âge maximum 2000). Un habitant adulte pour MineColonies ne peut pas avoir moins de 18 ans : il y revient au prochain passage. |
 | `/terresliees village <village> governor` | Fiche du gouverneur : nom, âge et risque de mort de vieillesse par jour, traits de 0 à 100 (ambition, prudence, générosité, agressivité), priorité et personnalité (déduite des traits). |
 | `/terresliees village <village> governor reroll` | Remplace le gouverneur par un nouveau, tiré au hasard. |
 | `/terresliees village <village> governor age <années>` | Change l'âge du gouverneur (par exemple `age 80` pour tester la mort de vieillesse avec `/terresliees runday`). |

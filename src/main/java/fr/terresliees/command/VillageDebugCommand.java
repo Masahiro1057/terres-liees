@@ -210,7 +210,7 @@ public final class VillageDebugCommand {
                 .then(Commands.literal("citizen")
                         .then(Commands.argument("citizenId", IntegerArgumentType.integer(0))
                                 .then(Commands.literal("age")
-                                        .then(Commands.argument("years", IntegerArgumentType.integer(0, 1000))
+                                        .then(Commands.argument("years", IntegerArgumentType.integer(0, 2000))
                                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setCitizenAge))))))
                 .then(Commands.literal("governor")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGovernor))

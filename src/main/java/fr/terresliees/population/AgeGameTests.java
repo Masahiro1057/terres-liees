@@ -100,6 +100,51 @@ public final class AgeGameTests {
         helper.succeed();
     }
 
+    // --- Death of old age (step 4) ---
+
+    @GameTest(template = EMPTY)
+    public static void onlyOldAdultsDieOfOldAge(GameTestHelper helper) {
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Valbrume");
+        RandomSource random = RandomSource.create(4);
+        village.setCitizenBirthDay(1, AgeRules.birthDayForAge(59, TODAY));   // adult of 59: no risk yet
+        village.setCitizenBirthDay(2, AgeRules.birthDayForAge(2000, TODAY)); // child for MineColonies: never
+        village.setCitizenBirthDay(3, AgeRules.birthDayForAge(2000, TODAY)); // certain death (10000 / 10000)
+        List<AgeRules.CitizenStatus> citizens = List.of(new AgeRules.CitizenStatus(1, false),
+                new AgeRules.CitizenStatus(2, true), new AgeRules.CitizenStatus(3, false),
+                new AgeRules.CitizenStatus(4, false)); // 4: age unknown, never
+        for (int i = 0; i < 1000; i++) {
+            check(helper, List.of(3), OldAgeRules.drawDeaths(village, citizens, TODAY, random), "deaths of the day");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void villagersLiveAboutSeventyYears(GameTestHelper helper) {
+        // Same settings as governors: 0.25% a day at 60, plus 0.1% per year, about 70 on average.
+        VillageEconomy village = new EconomyData().createTestVillage(Level.OVERWORLD, "Valbrume");
+        RandomSource random = RandomSource.create(9);
+        int count = 2000;
+        List<AgeRules.CitizenStatus> alive = new ArrayList<>();
+        for (int id = 1; id <= count; id++) {
+            village.setCitizenBirthDay(id, AgeRules.birthDayForAge(60, 0));
+            alive.add(new AgeRules.CitizenStatus(id, false));
+        }
+        long totalAge = 0;
+        for (long day = 0; !alive.isEmpty(); day++) {
+            List<Integer> deaths = OldAgeRules.drawDeaths(village, alive, day, random);
+            for (int id : deaths) {
+                totalAge += AgeRules.ageYears(village.getCitizenBirthDay(id), day);
+            }
+            alive.removeIf(citizen -> deaths.contains(citizen.citizenId()));
+        }
+        long average = totalAge / count;
+        if (average < 68 || average > 72) {
+            helper.fail("average age at death " + average + ", expected about 70");
+            return;
+        }
+        helper.succeed();
+    }
+
     private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
         if (!Objects.equals(expected, actual)) {
             helper.fail(what + ": expected " + expected + ", got " + actual);

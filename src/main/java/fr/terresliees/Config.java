@@ -457,8 +457,13 @@ public class Config {
             .defineInRange("elderProductionPercent", 70, 0, 100);
 
     public static final ModConfigSpec.BooleanValue IMMORTALITY = BUILDER
-            .comment("If true, no one dies of old age.")
+            .comment("If true, no one dies of old age (neither governors nor villagers).")
             .define("immortality", false);
+
+    public static final ModConfigSpec.BooleanValue VILLAGERS_DIE_OF_OLD_AGE = BUILDER
+            .comment("If false, villagers never die of old age (governors still do, unless immortality is true).",
+                    "When true, a villager who dies of old age is removed from its MineColonies colony.")
+            .define("villagersDieOfOldAge", true);
 
     static {
         BUILDER.pop();
