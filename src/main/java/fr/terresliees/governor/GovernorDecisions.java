@@ -183,8 +183,27 @@ public final class GovernorDecisions {
                     bestResource = resource;
                 }
             }
+            // Autonomy or trade (step 9b): a governor (never a player's colony) may rather produce at home; while its
+            // project for this need runs, it only buys the gap with a direct order.
+            boolean directOnly = false;
+            if (buyer.isAutonomous()) {
+                String key = need.category().key();
+                if (buyer.getProject() == null) {
+                    AutonomyRules.Arbitration arbitration = AutonomyRules.arbitrate(buyer, key, bestSeller != null,
+                            data.getCalendarDay());
+                    if (arbitration.choice() == AutonomyRules.Choice.PRODUCE) {
+                        buyer.setProject(arbitration.project());
+                        String text = "projet : améliorer " + AutonomyRules.buildingName(arbitration.project().buildingType())
+                                + " au niveau " + arbitration.project().targetLevel() + " pour " + key
+                                + " (produire " + arbitration.produceScore() + " contre importer " + arbitration.importScore() + ")";
+                        buyer.setLastDecision(text);
+                        LOGGER.info("Governor of {}: {}", buyer.getName(), text);
+                    }
+                }
+                directOnly = buyer.getProject() != null && buyer.getProject().need().equals(key);
+            }
             if (bestSeller != null) {
-                Proposal proposal = plan(data, buyer, bestSeller, buyer, bestResource, need.toBuy());
+                Proposal proposal = plan(data, buyer, bestSeller, buyer, bestResource, need.toBuy(), directOnly);
                 if (proposal != null) {
                     return proposal;
                 }
@@ -214,7 +233,7 @@ public final class GovernorDecisions {
                 }
             }
         }
-        return bestBuyer == null ? null : plan(data, seller, seller, bestBuyer, bestResource, bestDeficit);
+        return bestBuyer == null ? null : plan(data, seller, seller, bestBuyer, bestResource, bestDeficit, false);
     }
 
     /** Known villages the village would deal with: no blocked trade, no tension, nothing negative if cautious. */
@@ -303,7 +322,7 @@ public final class GovernorDecisions {
      * needs cross, direct order if the deficit is small or there is no merchant place, continuous contract otherwise.
      */
     static Proposal plan(EconomyData data, VillageEconomy initiator, VillageEconomy seller, VillageEconomy buyer,
-                         ResourceLocation resource, long deficit) {
+                         ResourceLocation resource, long deficit, boolean directOnly) {
         long wanted = Math.min(deficit, NeedsRules.surplus(data, seller, resource));
         if (wanted <= 0) {
             return null;
@@ -314,7 +333,7 @@ public final class GovernorDecisions {
         int days = cautiousNeutral ? Config.DECISION_CONTRACT_DAYS_MIN.getAsInt() : contractDays(initiator);
 
         // Crossed needs: the buyer has in surplus something the seller lacks.
-        if (placeFor(data, seller) && placeFor(data, buyer)) {
+        if (!directOnly && placeFor(data, seller) && placeFor(data, buyer)) {
             ResourceLocation counter = null;
             long counterWanted = 0;
             for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, buyer).entrySet()) {
@@ -331,7 +350,7 @@ public final class GovernorDecisions {
                         negotiatedPrice(buyer, counter), days);
             }
         }
-        if (wanted <= Config.DECISION_SMALL_DEFICIT.getAsInt() || !placeFor(data, buyer)) {
+        if (directOnly || wanted <= Config.DECISION_SMALL_DEFICIT.getAsInt() || !placeFor(data, buyer)) {
             long affordable = price == 0 ? wanted : Math.min(wanted, buyer.getTreasury() / price);
             if (affordable <= 0) {
                 return null;

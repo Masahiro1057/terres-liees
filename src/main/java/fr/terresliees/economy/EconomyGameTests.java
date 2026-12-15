@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.Project;
 import fr.terresliees.governor.PendingProposal;
 import fr.terresliees.governor.Proposal;
 import fr.terresliees.contract.Contract;
@@ -767,6 +768,9 @@ public final class EconomyGameTests {
         village.markNeighborsDiscovered();
         village.setPopulation(27);
         village.setProducers(4);
+        Project project = new Project(ResourceLocation.parse("minecolonies:fisherman"), new net.minecraft.core.BlockPos(1, 2, 3),
+                2, "#c:foods", 5);
+        village.setProject(project);
         village.recordConsumption("#c:foods", 350, 6);
         village.setFoodSupplyPercent(70);
         boolean autonomous = !village.isAutonomous();
@@ -813,6 +817,7 @@ public final class EconomyGameTests {
         check(helper, true, copy.areNeighborsDiscovered(), "neighbours discovered");
         check(helper, 27, copy.getPopulation(), "population");
         check(helper, 4, copy.getProducers(), "producers");
+        check(helper, project, copy.getProject(), "project");
         check(helper, 350L, copy.getConsumptionCarry("#c:foods"), "consumption carry");
         check(helper, village.getLastShortages(), copy.getLastShortages(), "shortages");
         check(helper, 1, copy.getShortageDays("#c:foods"), "shortage days");

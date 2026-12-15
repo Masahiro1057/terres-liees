@@ -1,5 +1,8 @@
 package fr.terresliees.economy;
 
+import com.minecolonies.api.colony.buildings.IBuilding;
+import fr.terresliees.governor.BuildingInfo;
+import fr.terresliees.governor.AutonomyRules;
 import fr.terresliees.governor.PendingProposal;
 import fr.terresliees.governor.GovernorDecisions;
 import fr.terresliees.building.BuildingTradingPost;
@@ -95,6 +98,7 @@ public final class VillageService {
         updateLevel(colony, economy);
         economy.setPopulation(colony.getCitizenManager().getCitizens().size()); // phase 3, step 8a
         economy.setCenter(colony.getCenter()); // distances for governors' decisions (step 8b)
+        updateBuildings(colony, economy); // governors' projects (step 9b)
         if (!economy.areNeighborsDiscovered()) {
             discoverNeighbors(level, colony, economy);
         }
@@ -192,6 +196,21 @@ public final class VillageService {
             for (ICitizenData other : colony.getCitizenManager().getCitizens()) {
                 other.onDeath(citizen.getId()); // forget it as a sibling, partner or child
             }
+        }
+    }
+
+    /** Refreshes the village's view of its buildings and drops a project that is done (phase 3, step 9b). */
+    public static void updateBuildings(IColony colony, VillageEconomy economy) {
+        List<BuildingInfo> buildings = new ArrayList<>();
+        for (IBuilding building : colony.getServerBuildingManager().getBuildings().values()) {
+            if (building.getBuildingType() != null) {
+                buildings.add(new BuildingInfo(building.getBuildingType().getRegistryName(), building.getPosition(),
+                        building.getBuildingLevel(), building.getMaxBuildingLevel()));
+            }
+        }
+        economy.setBuildings(buildings);
+        if (AutonomyRules.checkProject(economy)) {
+            economy.setLastDecision("projet terminé ou abandonné");
         }
     }
 
@@ -315,8 +334,10 @@ public final class VillageService {
             double toolFactor = ProductionRules.toolFactor(inventoryOf(citizen), jobTools.get(jobId));
             double foodFactor = ProductionRules.foodFactor(citizen.getSaturation());
             double ageFactor = AgeRules.productionFactor(ageGroup(citizen, economy, today));
+            double levelFactor = ProductionRules.levelFactor(
+                    citizen.getWorkBuilding() == null ? 1 : citizen.getWorkBuilding().getBuildingLevel());
             workers.add(new WorkerOutput(citizen.getId(), citizen.getName(), jobId, specialty, toolFactor, foodFactor,
-                    ageFactor, ProductionRules.workerUnits(toolFactor, foodFactor, ageFactor)));
+                    ageFactor, levelFactor, ProductionRules.workerUnits(toolFactor, foodFactor, ageFactor, levelFactor)));
         }
         return workers;
     }

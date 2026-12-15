@@ -94,7 +94,18 @@ public final class ProductionRules {
 
     /** Units one worker produces in a day, rounded down; ageFactor is below 1 for elders (phase 3, step 3). */
     public static long workerUnits(double toolFactor, double foodFactor, double ageFactor) {
-        return (long) Math.floor(Config.UNITS_PER_WORKER_PER_DAY.getAsInt() * toolFactor * foodFactor * ageFactor);
+        return workerUnits(toolFactor, foodFactor, ageFactor, 1.0);
+    }
+
+    /** Same, with the level factor of the worker's workplace (phase 3, step 9b). */
+    public static long workerUnits(double toolFactor, double foodFactor, double ageFactor, double levelFactor) {
+        return (long) Math.floor(Config.UNITS_PER_WORKER_PER_DAY.getAsInt() * toolFactor * foodFactor * ageFactor
+                * levelFactor + 1e-9);
+    }
+
+    /** 1 + production.levelBonusPercent / 100 for each level of the workplace above 1 (phase 3, step 9b). */
+    public static double levelFactor(int buildingLevel) {
+        return 1.0 + Config.LEVEL_BONUS_PERCENT.getAsInt() * Math.max(0, buildingLevel - 1) / 100.0;
     }
 
     /**

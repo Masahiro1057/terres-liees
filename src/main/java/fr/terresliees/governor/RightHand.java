@@ -122,8 +122,15 @@ public final class RightHand {
             return partner + " manque de " + proposal.resource() + " et nous en avons de trop : vendons-le.";
         }
         if (personality == Personality.CAUTIOUS || priority == Priority.WELLBEING) {
-            String what = NeedsRules.isFood(proposal.resource()) ? "une ferme ou un pêcheur de plus"
-                    : "un travailleur de plus qui le produise";
+            Project upgrade = null;
+            for (NeedsRules.NeedCategory category : NeedsRules.categories()) {
+                if (upgrade == null && category.matches(proposal.resource())) {
+                    upgrade = AutonomyRules.projectFor(colony, category.key(), data.getCalendarDay());
+                }
+            }
+            String what = upgrade != null ? "améliorez " + AutonomyRules.buildingName(upgrade.buildingType())
+                    + " au niveau " + upgrade.targetLevel()
+                    : NeedsRules.isFood(proposal.resource()) ? "un pêcheur de plus" : "un travailleur de plus qui le produise";
             return "Je conseille plutôt de produire nous-mêmes (" + what + ") ; si vous préférez importer, "
                     + partner + " est le meilleur partenaire.";
         }

@@ -286,6 +286,10 @@ public class Config {
             .comment("Resources produced by one worker in one Minecraft day.")
             .defineInRange("unitsPerWorkerPerDay", 16, 0, 10000);
 
+    public static final ModConfigSpec.IntValue LEVEL_BONUS_PERCENT = BUILDER
+            .comment("Production bonus of a worker for each level of its workplace above 1 (phase 3, step 9b).")
+            .defineInRange("levelBonusPercent", 25, 0, 1000);
+
     public static final ModConfigSpec.IntValue MAX_CATCH_UP_DAYS = BUILDER
             .comment("When several days pass at once (for example /time add), at most this many days of production",
                     "are counted.")
@@ -709,6 +713,53 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Autonomy or trade (phase 3, step 9b) ---
+
+    static {
+        BUILDER.comment("How a governor chooses between importing what is missing and producing it at home.").push("autonomy");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> NEED_BUILDINGS = BUILDER
+            .comment("Buildings that produce a need: \"category=building,building\" (MineColonies building ids). Producing at",
+                    "home means upgrading the lowest of them. Only jobs in production.jobSpecialties produce virtual goods.")
+            .defineListAllowEmpty("needBuildings",
+                    List.of("#c:foods=minecolonies:fisherman", "#minecraft:logs=minecolonies:lumberjack"),
+                    () -> "", Config::isNeedBuildings);
+
+    public static final ModConfigSpec.ConfigValue<String> BUILDER_BUILDING = BUILDER
+            .comment("The builder's hut: no building can be upgraded above its level, so it is upgraded first.")
+            .define("builderBuilding", "minecolonies:builder", Config::isResourceLocation);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_PRUDENCE_WEIGHT = BUILDER
+            .comment("\"Produce at home\" score: prudence x this weight...")
+            .defineInRange("prudenceWeight", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_SHORTAGE_DAY_POINTS = BUILDER
+            .comment("...plus these points per day in a row of shortage of the need (at most shortageDaysCap days)...")
+            .defineInRange("shortageDayPoints", 10, 0, 1000);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_SHORTAGE_DAYS_CAP = BUILDER
+            .defineInRange("shortageDaysCap", 10, 0, 1000);
+
+    public static final ModConfigSpec.LongValue AUTONOMY_TREASURY_COMFORT = BUILDER
+            .comment("...plus treasuryPoints if the treasury holds at least this much.")
+            .defineInRange("treasuryComfort", 500L, 0L, Long.MAX_VALUE / 2);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_TREASURY_POINTS = BUILDER
+            .defineInRange("treasuryPoints", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_AMBITION_WEIGHT = BUILDER
+            .comment("\"Import\" score: ambition x this weight, plus partnerPoints, if a partner can sell it. Producing",
+                    "wins when its score is higher, or when no partner can sell.")
+            .defineInRange("ambitionWeight", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue AUTONOMY_PARTNER_POINTS = BUILDER
+            .defineInRange("partnerPoints", 20, 0, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {
@@ -831,6 +882,26 @@ public class Config {
         } catch (NumberFormatException e) {
             return false;
         }
+    }
+
+    private static boolean isNeedBuildings(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2) {
+            return false;
+        }
+        String key = parts[0].trim();
+        if (ResourceLocation.tryParse(key.startsWith("#") ? key.substring(1) : key) == null) {
+            return false;
+        }
+        for (String building : parts[1].split(",")) {
+            if (ResourceLocation.tryParse(building.trim()) == null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isResourceLocation(final Object obj) {

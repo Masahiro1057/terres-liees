@@ -1,5 +1,8 @@
 package fr.terresliees.command;
 
+import fr.terresliees.governor.Project;
+import fr.terresliees.governor.BuildingInfo;
+import fr.terresliees.governor.AutonomyRules;
 import fr.terresliees.population.ConsumptionRules;
 import fr.terresliees.governor.RightHand;
 import fr.terresliees.governor.PendingProposal;
@@ -88,7 +91,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
- *        | needs | population &lt;n&gt; [producers] (test villages) | autonomous &lt;true|false&gt; | decide
+ *        | needs | population &lt;n&gt; [producers] (test villages) | project [clear] | autonomous &lt;true|false&gt; | decide
  *        | delegate &lt;true|false&gt; | advise | proposals | proposal &lt;n&gt; accept|refuse
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
@@ -292,6 +295,10 @@ public final class VillageDebugCommand {
                                         .executes(ctx -> run(ctx, resolver, (c, economy) -> answerProposal(c, economy, false))))))
                 .then(Commands.literal("decide")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::decideNow)))
+                .then(Commands.literal("project")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showProject))
+                        .then(Commands.literal("clear")
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProject))))
                 .then(Commands.literal("needs")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
                 .then(Commands.literal("population")
@@ -409,6 +416,9 @@ public final class VillageDebugCommand {
                 : economy.isDelegated() ? "colonie de joueur, bras droit délégué (il décide seul)"
                 : "colonie de joueur (le bras droit conseille, " + RightHand.pendingOf(EconomyData.get(context.getSource().getServer()), economy.getId()).size() + " proposition(s) en attente)")
                 + (economy.getLastDecision().isEmpty() ? "" : " ; dernière décision : " + economy.getLastDecision()));
+        if (economy.getProject() != null) {
+            lines.add("Projet : " + describeProject(economy.getProject()));
+        }
         if (!economy.getCitizenBirthDays().isEmpty()) {
             Map<AgeGroup, Integer> groups = new EnumMap<>(AgeGroup.class);
             int adultAge = Config.ADULT_AGE.getAsInt();
@@ -513,7 +523,8 @@ public final class VillageDebugCommand {
         for (WorkerOutput worker : workers) {
             String tool = worker.toolFactor() == 0 ? "SANS OUTIL"
                     : String.format(Locale.ROOT, "outil x%.2f", worker.toolFactor());
-            String age = worker.ageFactor() < 1 ? String.format(Locale.ROOT, ", ancien %d%%", Math.round(worker.ageFactor() * 100)) : "";
+            String age = (worker.ageFactor() < 1 ? String.format(Locale.ROOT, ", ancien %d%%", Math.round(worker.ageFactor() * 100)) : "")
+                    + (worker.levelFactor() > 1 ? String.format(Locale.ROOT, ", bâtiment +%d%%", Math.round((worker.levelFactor() - 1) * 100)) : "");
             lines.add(String.format(Locale.ROOT, "  - %s (%s, %s) : %s, nourriture %d%%%s -> %d / jour",
                     worker.citizenName(), worker.job().getPath(), worker.specialty().name(), tool,
                     Math.round(worker.foodFactor() * 100), age, worker.units()));
@@ -750,6 +761,46 @@ public final class VillageDebugCommand {
             case NOT_SIGNED -> reply(context, "Le contrat n'a pas pu être signé (place de marchand, relation ou trésor).");
             case NOT_FOUND -> throw UNKNOWN_PROPOSAL.create(id);
         };
+    }
+
+    // --- Autonomy or trade (phase 3, step 9b) ---
+
+    private static int showProject(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        long today = data.getCalendarDay();
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Autonomie de " + economy.getName() + " ===");
+        lines.add("Projet : " + describeProject(economy.getProject()));
+        lines.add("Bâtiments : " + (economy.getBuildings().isEmpty() ? "aucun (village de test, ou colonie pas encore lue)"
+                : economy.getBuildings().size()));
+        for (BuildingInfo building : economy.getBuildings()) {
+            lines.add("  - " + building.type() + " niveau " + building.level() + "/" + building.maxLevel()
+                    + " en " + building.position().toShortString());
+        }
+        lines.add("Arbitrage par besoin (produire contre importer, -1 = impossible) :");
+        for (NeedsRules.Need need : NeedsRules.needs(data, economy)) {
+            AutonomyRules.Arbitration arbitration = AutonomyRules.arbitrate(economy, need.category().key(), true, today);
+            Project possible = AutonomyRules.projectFor(economy, need.category().key(), today);
+            lines.add("  - " + need.category().key() + " : produire " + arbitration.produceScore() + " contre importer "
+                    + arbitration.importScore() + " (si un partenaire vend)"
+                    + (possible == null ? ", aucun bâtiment améliorable" : ", projet possible : " + describeProject(possible)));
+        }
+        if (!economy.isAutonomous()) {
+            lines.add("Colonie de joueur : jamais de projet, le bras droit peut seulement conseiller une amélioration.");
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return economy.getProject() == null ? 0 : 1;
+    }
+
+    private static String describeProject(Project project) {
+        return project == null ? "aucun" : "améliorer " + AutonomyRules.buildingName(project.buildingType())
+                + " (" + project.position().toShortString() + ") au niveau " + project.targetLevel()
+                + " pour " + project.need() + ", décidé le jour " + project.startDay();
+    }
+
+    private static int clearProject(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        economy.setProject(null);
+        return reply(context, "Projet de " + economy.getName() + " abandonné.");
     }
 
     // --- Needs (phase 3, step 8a) ---

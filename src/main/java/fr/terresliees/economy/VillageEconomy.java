@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.Project;
+import fr.terresliees.governor.BuildingInfo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -81,6 +83,10 @@ public class VillageEconomy {
     private BlockPos center;
     /** What the governor (or right hand) decided last, for the debug command (phase 3, step 8). */
     private String lastDecision = "";
+    /** The colony's MineColonies buildings, refreshed by VillageService (phase 3, step 9b); not saved. */
+    private List<BuildingInfo> buildings = List.of();
+    /** The governor's building project (phase 3, step 9b), or null. */
+    private Project project;
     /** Producing workers of the last economy day (phase 3, step 9a: tool wear). */
     private int producers;
     /** Thousandths of a unit of each consumption category not consumed yet (phase 3, step 9a). */
@@ -494,6 +500,27 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Buildings and project (phase 3, step 9b) ---
+
+    public List<BuildingInfo> getBuildings() {
+        return buildings;
+    }
+
+    public void setBuildings(List<BuildingInfo> buildings) {
+        this.buildings = List.copyOf(buildings);
+    }
+
+    public Project getProject() {
+        return project;
+    }
+
+    public void setProject(Project project) {
+        if (!java.util.Objects.equals(project, this.project)) {
+            this.project = project;
+            onChange.run();
+        }
+    }
+
     // --- Consumption (phase 3, step 9a): change through ConsumptionRules ---
 
     public int getProducers() {
@@ -841,6 +868,9 @@ public class VillageEconomy {
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
         tag.putInt("population", population);
         tag.putInt("producers", producers);
+        if (project != null) {
+            tag.put("project", project.save());
+        }
         tag.putInt("foodSupplyPercent", foodSupplyPercent);
         CompoundTag carryTag = new CompoundTag();
         consumptionCarry.forEach(carryTag::putLong);
@@ -949,6 +979,7 @@ public class VillageEconomy {
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
         economy.population = tag.getInt("population");
         economy.producers = tag.getInt("producers");
+        economy.project = tag.contains("project") ? Project.load(tag.getCompound("project")) : null;
         economy.foodSupplyPercent = tag.contains("foodSupplyPercent") ? tag.getInt("foodSupplyPercent") : 100;
         CompoundTag carryTag = tag.getCompound("consumptionCarry");
         carryTag.getAllKeys().forEach(key -> economy.consumptionCarry.put(key, carryTag.getLong(key)));
