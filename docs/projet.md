@@ -168,6 +168,7 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
    - Sans marchand, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 au niveau 1, jusqu'à 8 au niveau 5.
    - Dès qu'un marchand local ou une caravane s'installe, un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décors adaptés à la ressource vendue ou au village partenaire, puis disparaît à son départ.
    - Apparition et disparition par événements, sans aucun calcul à chaque tick.
+   - **Interface du comptoir** : le comptoir gère exclusivement les contrats sur le long terme (contrats continus et échanges mutuels, qui occupent une place de marchand). Les commandes directes (*one-shot*) n'y apparaissent pas : elles passent par le bras droit (ou l'onglet Diplomatie de l'interface « Terres Liées »).
 10. **Découplage logistique** : le comptoir (niveaux 1 à 5) reste la place commerciale centrale, pour le marché local et les caravanes terrestres. Le port maritime (bateaux) et la gare ferroviaire (trains) sont des bâtiments logistiques séparés qui alimentent le comptoir, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
 11. **Urbanisme par quartiers des villages autonomes (IA)** : zonage fonctionnel décidé à la fondation, selon le relief et les biomes proches.
     1. *Centre urbain* : hôtel de ville, comptoir, entrepôt, auberge ou taverne, gardes et artisans urbains.
@@ -181,6 +182,7 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
     - *Voies ferrées* : tracé par A* pondéré (coût faible sur le plat, élevé pour un pont au-dessus d'une rivière ou d'une crevasse, très élevé pour un tunnel sous une montagne), pour contourner naturellement l'obstacle, ou le franchir ou le percer quand le détour est trop long.
     - *Routes maritimes* : ligne droite en mer ouverte, contournement des îles et des côtes, avec vérification d'une largeur et d'une profondeur minimales navigables.
 13. **Gouverneur ou bras droit physique** : il apparaît près de l'hôtel de ville seulement quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
+    - **Bras droit physique (au début de la phase 4)** : une entité PNJ propre à Terres Liées, indépendante des citoyens MineColonies (pas de lit, de métier ni de mort à gérer, aucun conflit avec MineColonies), présente près de l'hôtel de ville quand le joueur est dans la zone. Un clic droit affiche directement ses conseils, les propositions en attente et les commandes directes.
 14. **Exploration** : découverte des villages plus lointains grâce aux explorateurs ou aux cartographes. *Les explorateurs et cartographes sont aussi listés en phase 5 (points 1 et 2) : à regrouper au moment de planifier la phase 4.*
 
 **Critères de fin** : une caravane et un bateau livrent des marchandises entre deux villages, y compris quand le joueur est loin.
