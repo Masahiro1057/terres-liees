@@ -103,29 +103,43 @@ Principes : tout est en données dans la fiche du village, calculé une fois par
 6. **Relations et réputation** : jauge de −100 à +100 par paire de villages, avec 5 états selon des seuils réglables (allié, neutre, tendu, embargo, conflit) ; retour lent vers neutre ; l'embargo bloque les échanges entre les deux villages. Réputation du joueur auprès de chaque village.
    - **Villages connus** : dès sa création, un village connaît automatiquement ses 2 ou 3 voisins les plus proches dans un rayon réglable, pour commercer et évoluer sans attendre. La découverte de villages plus lointains viendra plus tard avec les explorateurs et les caravanes.
 7. **Contrats d'approvisionnement** à durée fixe, entre villages qui se connaissent : vendeur, acheteur, ressource, quantité par jour, prix fixé à la signature, durée, pénalité. Exécutés chaque jour par `VillageTrade` (sans créer d'argent) ; en phase 3 la livraison est immédiate (ou retardée selon la distance), les vraies caravanes viendront en phase 4. Défaut de livraison ou de paiement : pénalité et baisse de la relation ; défauts répétés : rupture. Les villages de test peuvent signer des contrats et avoir des relations (pas d'âges, de migrations ni de bien-être).
+   - **Choix manuel du partenaire au comptoir** : le joueur peut choisir directement un village partenaire connu dans l'interface du comptoir, pour lui proposer ou lui attribuer un contrat d'approvisionnement. Ce contrat occupe l'une des places de marchands du comptoir.
 8. **Décisions des gouverneurs** par règles à scores (pas de vraie IA) : chaque jour, un gouverneur repère ses manques, choisit le meilleur partenaire parmi les villages connus (spécialité, prix, relation, distance, personnalité) et propose un contrat, que l'autre accepte selon ses propres scores.
 9. **Autonomie ou commerce** :
     - Un village cherche d'abord à couvrir ses besoins de base (forgeron pour les outils, fermes pour la nourriture).
     - L'autonomie coûte des ouvriers et des ressources ; acheter à un voisin spécialisé revient souvent moins cher.
     - Un gouverneur prudent vise l'autonomie, un commerçant mise sur les échanges.
     - Colonie du joueur : on ne pose jamais de bâtiments à sa place ; on ajuste seulement les importations et les réserves.
-    - Villages autonomes (sans joueur) : ils pourront lancer eux-mêmes leurs ordres de construction et d'amélioration MineColonies selon leurs ressources et leur trésor. *À préciser à l'étape 9 : comment distinguer la colonie du joueur d'un village autonome (dans MineColonies, toute colonie a un propriétaire).*
+    - Villages autonomes (dirigés par l'IA) : ils lancent eux-mêmes leurs ordres de construction et d'amélioration MineColonies (chantiers autonomes) selon leurs ressources et leur trésor. *À préciser à l'étape 9 : comment distinguer la colonie du joueur d'un village autonome (dans MineColonies, toute colonie a un propriétaire).*
 10. **Migrations** :
     - 10a, décision seule : chance de départ chaque jour, plus forte si le bien-être est bas, petite même dans un village stable ; destination choisie selon le bien-être, les relations et la distance ; affiché et noté dans le journal.
-    - 10b, migrations réelles : le villageois quitte sa colonie et arrive comme visiteur à l'auberge du village d'arrivée (l'auberge devient le point d'arrivée des migrants), avec ses compétences et ses traits (génétique simple). Activées par défaut, désactivables en configuration.
+    - 10b, migrations réelles : le villageois quitte sa colonie et arrive comme visiteur à l'auberge du village d'arrivée (l'auberge devient le point d'arrivée des migrants), avec ses compétences et ses traits (génétique simple). Activées par défaut, désactivables en configuration. Repli propre si le village d'arrivée n'a pas d'auberge (pas de crash, pas de migrant perdu : par exemple, la migration vers ce village n'a pas lieu).
     - Seuil d'activation : départs comme arrivées ne s'activent pour un village qu'une fois qu'il a atteint le rang de hameau (30 habitants, réglable), pour protéger les colonies naissantes.
     - Meilleur accueil : un migrant venant d'un village Terres Liées a bien plus de chances d'être recruté à l'arrivée (coût réduit ou intégration prioritaire s'il y a de la place) que les visiteurs ordinaires de MineColonies.
 11. **Limites de croissance** : rangs selon la population, avec des seuils minimum réglables : hameau à partir de 30 habitants (les migrations s'activent), bourg à partir de 80, ville à partir de 150 ; le plafond d'un rang est le seuil du rang suivant (plafond réglable pour la ville), pour qu'un hameau de 30 habitants puisse accueillir des arrivants. Près du plafond de son rang, le bien-être baisse : cela traduit la saturation des infrastructures du rang. *Le passage d'un rang au suivant (infrastructures nécessaires) est à préciser à l'étape 11.*
 12. **Journaux et messagers** : journal d'événements par village (contrats signés ou rompus, mort d'un gouverneur, migrations, changements de relation), nouvelles retardées selon la distance, consultable au comptoir.
 13. **Contrôle de fin de phase** : vérifier les critères ci-dessous.
 
+**Règles transversales de la phase 3** (décidées, à appliquer dans les étapes indiquées)
+
+- **Gouverneur (IA) et bras droit (joueur)** (étapes 7 à 9) :
+  - Les villages autonomes sont dirigés par un **gouverneur**, qui décide seul : contrats, diplomatie, constructions.
+  - La colonie du joueur est dirigée par le joueur. Sa fiche de personnage représente son **bras droit** (conseiller, intendant). Il a les mêmes données de base qu'un gouverneur (nom, âge, traits, vieillissement, succession à ± 15), mais **ne prend jamais de décision commerciale ou diplomatique sans l'accord du joueur**, sauf si le joueur active une option de délégation.
+  - À partir des étapes 8 et 9, le bras droit filtre les offres et fait des recommandations selon ses traits. Par exemple, face à un risque de pénurie de blé, un profil *prudent* ou de priorité *bien-être* conseille de développer l'agriculture locale, tandis qu'un profil *opportuniste* ou de priorité *richesse* propose un contrat d'importation.
+  - *À préciser à l'étape 9 : comment reconnaître la colonie d'un joueur et un village autonome (dans MineColonies, toute colonie a un propriétaire).*
+- **Production hybride pour la colonie du joueur** (étape à choisir au moment de la coder) :
+  - Quand les chunks de la colonie sont chargés (joueur présent), la production repose uniquement sur le vrai travail des citoyens MineColonies, sans double comptage avec la simulation.
+  - Quand ils sont déchargés (joueur absent, en expédition ou hors ligne), la simulation quotidienne prend le relais, avec un rendement réduit réglable (**60 %** par défaut) et plafonné par la place libre dans l'entrepôt.
+  - Cela modifiera la production de la phase 2 (aujourd'hui toujours simulée) pour la colonie du joueur.
+- **Migrations et autonomie** : migrations à partir du rang de hameau (30 habitants, réglable), alignées avec les rangs de l'étape 11 ; accueil prioritaire des migrants Terres Liées, avec repli propre sans auberge (étape 10) ; chantiers autonomes pour les villages IA (étape 9).
+
 Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migrations) sont calculées une fois par jour de jeu, comme l'économie.
 
 **Critères de fin** : deux villages commercent entre eux par contrat, leurs relations évoluent, des villageois migrent de l'un à l'autre.
 
-### Phase 4 – Transport
+### Phase 4 – Transport, visuels, logistique et urbanisme
 
-**Objectif** : les marchandises voyagent réellement.
+**Objectif** : les marchandises voyagent réellement, et les villages prennent une forme physique cohérente.
 
 1. Caravanes avec AstikorCarts Redux, marchand + 1 ou 2 gardes selon la valeur.
 2. Routes calculées une fois par A*, gardées en mémoire.
@@ -135,6 +149,24 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
 6. Ports et bateaux : modèle 3D sans interaction en mer, interaction au port seulement, route maritime A* par l'eau.
 7. Naufrages : risque selon tempête, distance et niveau de navigation du capitaine ; épave réelle avec coffres et noyés ; quête de récupération.
 8. Distance entre villages : 500 à 1 500 blocs, configurable (1 000 à 1 500 avec Tectonic).
+9. **Comptoir de commerce dynamique** :
+   - Sans marchand, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 au niveau 1, jusqu'à 8 au niveau 5.
+   - Dès qu'un marchand local ou une caravane s'installe, un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décors adaptés à la ressource vendue ou au village partenaire, puis disparaît à son départ.
+   - Apparition et disparition par événements, sans aucun calcul à chaque tick.
+10. **Découplage logistique** : le comptoir (niveaux 1 à 5) reste la place commerciale centrale, pour le marché local et les caravanes terrestres. Le port maritime (bateaux) et la gare ferroviaire (trains) sont des bâtiments logistiques séparés qui alimentent le comptoir, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
+11. **Urbanisme par quartiers des villages autonomes (IA)** : zonage fonctionnel décidé à la fondation, selon le relief et les biomes proches.
+    1. *Centre urbain* : hôtel de ville, comptoir, entrepôt, auberge ou taverne, gardes et artisans urbains.
+    2. *Quartier agricole* (zones plates) : fermes, champs et élevages.
+    3. *Quartier forestier et scierie* (lisière de forêt) : bûcherons, scierie et menuiserie.
+    4. *Quartier minier et forge* (collines, reliefs) : mine, fonderie, forgeron et tailleur de pierre.
+    5. *Pôle logistique* : port et gare, reliés directement au comptoir.
+    - Règle du **binôme travail-logement** : construire les habitations près des ateliers et fermes du même quartier, et y loger les travailleurs correspondants.
+    - **Respect du relief** : un score de placement écarte les pentes trop raides, pour éviter les terrassements irréalistes.
+12. **Infrastructures adaptatives**, calculées sur la carte des hauteurs (heightmap) sans charger les chunks :
+    - *Voies ferrées* : tracé par A* pondéré (coût faible sur le plat, élevé pour un pont au-dessus d'une rivière ou d'une crevasse, très élevé pour un tunnel sous une montagne), pour contourner naturellement l'obstacle, ou le franchir ou le percer quand le détour est trop long.
+    - *Routes maritimes* : ligne droite en mer ouverte, contournement des îles et des côtes, avec vérification d'une largeur et d'une profondeur minimales navigables.
+13. **Gouverneur ou bras droit physique** : il apparaît près de l'hôtel de ville seulement quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
+14. **Exploration** : découverte des villages plus lointains grâce aux explorateurs ou aux cartographes. *Les explorateurs et cartographes sont aussi listés en phase 5 (points 1 et 2) : à regrouper au moment de planifier la phase 4.*
 
 **Critères de fin** : une caravane et un bateau livrent des marchandises entre deux villages, y compris quand le joueur est loin.
 
@@ -191,28 +223,14 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 - Raisons : épuisement de la ressource, marché saturé chez les voisins, choix du gouverneur, découverte d'un gisement ou nouvel âge technologique.
 - Délai minimum d'environ une saison de jeu entre deux changements, et un coût de reconversion.
 
-**Architecture du commerce : comptoir central et pôles logistiques**
-
-- Le comptoir de commerce (niveaux 1 à 5) reste la place commerciale centrale du village : c'est là que se font les échanges et que partent et arrivent les caravanes.
-- Les transports spécialisés sont des bâtiments séparés, des pôles logistiques : le port maritime pour les bateaux, la gare ferroviaire pour les trains. Ils ne remplacent pas le comptoir : ils l'alimentent, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
-
 **Régimes politiques** (pour une phase après la phase 3)
 
 - Chaque village aura un régime : empire ou royauté, république, régime marchand (capitaliste), régime collectiviste (communiste).
-- Le régime changera le mode de succession du gouverneur (héritier, élection, désignation…) et certains paramètres économiques : impôts, redistribution, ouverture commerciale.
+- Le régime changera le mode de succession du gouverneur (héritier, élection, désignation…) et certains paramètres économiques : fiscalité, redistribution, ouverture commerciale.
 
-**Gouverneur visible** (pour une phase après la phase 3)
+**Interface joueur « Terres Liées » dans l'hôtel de ville** (à la fin du développement)
 
-- Afficher physiquement le gouverneur près de l'hôtel de ville quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
-
-**Comptoir de commerce évolutif et dynamique** (pour la phase 4, avec les visuels et les entités physiques)
-
-- Sans commerçant, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 emplacement au niveau 1, jusqu'à 8 au niveau 5.
-- Dès qu'un marchand s'installe (marchand local ou caravane d'un contrat), un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décorations adaptés au type de ressource vendue ou au village partenaire. Le stand disparaît quand le marchand repart.
-
-**Interface joueur dans l'hôtel de ville** (à la fin du développement, après la dernière phase qui apporte des données de gameplay)
-
-- Ne pas la coder tout de suite : l'implémenter une seule fois, à la fin des phases qui alimentent les données du village (fin de la phase 3 ou de la phase 4), pour y intégrer d'un coup toutes les informations utiles (caravanes, ports et gares, régimes politiques, etc.).
+- Ne pas la coder tout de suite : l'implémenter une seule fois, quand toutes les phases qui apportent des données au village seront terminées, pour y intégrer d'un coup toutes les informations utiles (caravanes, ports et gares, régimes politiques, etc.).
 - Un bouton « Terres Liées » dans l'interface de l'hôtel de ville MineColonies ouvre une fenêtre à 4 onglets :
   - **Économie** : trésor, bilan des recettes et dépenses de la veille, PIB du jour, surplus disponibles et pénuries principales.
   - **Gouvernance et population** : fiche du gouverneur (nom, âge, personnalité, priorité, traits décrits par des mots et non par des chiffres), rang du village, répartition enfants / adultes / anciens, score de bien-être avec ses 5 jauges (nourriture, logement, sécurité, emploi, salaires).
@@ -222,7 +240,7 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 
 **Divertissements**
 
-- Plus tard, les divertissements (fêtes, taverne, spectacles…) s'ajouteront aux besoins concrets dans le calcul du bien-être (étape 5 de la phase 3).
+- Tavernes, fêtes et loisirs s'ajouteront aux besoins concrets dans le calcul du bien-être (étape 5 de la phase 3).
 
 **Impôts prélevés sur les revenus**
 
