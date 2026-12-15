@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import fr.terresliees.governor.Governor;
+import fr.terresliees.population.Wellbeing;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -63,6 +64,8 @@ public class VillageEconomy {
     private final Map<Integer, Long> citizenBirthDays = new HashMap<>();
     /** False until the citizens' ages are first set (AgeRules.syncAges): then the citizens already there get ages. */
     private boolean citizenAgesTracked;
+    /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
+    private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
     private Governor governor;
     /** Level of the village's trading post (0: none), the highest if there are several (step 11). */
@@ -342,6 +345,18 @@ public class VillageEconomy {
         }
     }
 
+    // --- Well-being (phase 3, step 5) ---
+
+    /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
+    public Wellbeing getWellbeing() {
+        return wellbeing;
+    }
+
+    public void setWellbeing(Wellbeing wellbeing) {
+        this.wellbeing = wellbeing;
+        onChange.run();
+    }
+
     // --- Governor (phase 3, step 1) ---
 
     public Governor getGovernor() {
@@ -603,6 +618,9 @@ public class VillageEconomy {
         citizenBirthDays.forEach((id, day) -> birthDays.putLong(Integer.toString(id), day));
         tag.put("citizenBirthDays", birthDays);
         tag.putBoolean("citizenAgesTracked", citizenAgesTracked);
+        if (wellbeing != null) {
+            tag.put("wellbeing", wellbeing.save());
+        }
         tag.putInt("tradingPostLevel", tradingPostLevel);
         tag.putInt("merchantCapacity", merchantCapacity);
         ListTag credits = new ListTag();
@@ -677,6 +695,9 @@ public class VillageEconomy {
             }
         }
         economy.citizenAgesTracked = tag.getBoolean("citizenAgesTracked");
+        if (tag.contains("wellbeing")) {
+            economy.wellbeing = Wellbeing.load(tag.getCompound("wellbeing"));
+        }
         economy.tradingPostLevel = tag.getInt("tradingPostLevel");
         economy.merchantCapacity = tag.getInt("merchantCapacity");
         for (Tag element : tag.getList("playerCredits", Tag.TAG_COMPOUND)) {

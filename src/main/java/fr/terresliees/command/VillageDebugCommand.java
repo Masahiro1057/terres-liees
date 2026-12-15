@@ -1,5 +1,7 @@
 package fr.terresliees.command;
 
+import fr.terresliees.population.WellbeingRules;
+import fr.terresliees.population.Wellbeing;
 import java.util.EnumMap;
 import fr.terresliees.population.AgeRules;
 import fr.terresliees.population.AgeGroup;
@@ -71,7 +73,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *
  * actions: info | workers | citizens | prices | analyze | rename &lt;name&gt; | treasury add|remove &lt;amount&gt; | stock add|remove &lt;item&gt; &lt;amount&gt;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
- *        | citizen &lt;id&gt; age &lt;years&gt;
+ *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
  * /terresliees runday   runs one day of economy for every village now
@@ -207,6 +209,8 @@ public final class VillageDebugCommand {
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("wellbeing")
+                        .executes(ctx -> showWellbeing(ctx, resolver)))
                 .then(Commands.literal("citizen")
                         .then(Commands.argument("citizenId", IntegerArgumentType.integer(0))
                                 .then(Commands.literal("age")
@@ -305,6 +309,9 @@ public final class VillageDebugCommand {
                     + groups.getOrDefault(AgeGroup.ADULT, 0) + " adulte(s), "
                     + groups.getOrDefault(AgeGroup.ELDER, 0) + " ancien(s)");
         }
+        Wellbeing wellbeing = economy.getWellbeing();
+        lines.add(wellbeing == null ? "Bien-être : pas encore calculé (au prochain passage du jour)"
+                : "Bien-être : " + wellbeing.score() + "/100 (" + describeGauges(wellbeing) + ")");
         lines.add("Trésor : " + economy.getTreasury());
         lines.add("PIB du dernier jour : " + economy.getLastDayGdp()
                 + " (impôts : " + economy.getLastDayTaxes() + ")");
@@ -531,6 +538,36 @@ public final class VillageDebugCommand {
     private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setGovernor(GovernorRules.generate(RandomSource.create(), today(context)));
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    // --- Well-being (phase 3, step 5) ---
+
+    private static String describeGauges(Wellbeing wellbeing) {
+        return "nourriture " + wellbeing.food() + ", logement " + wellbeing.housing() + ", santé et sécurité "
+                + wellbeing.safety() + ", emploi " + wellbeing.employment() + ", salaires " + wellbeing.salary();
+    }
+
+    private static int showWellbeing(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        WellbeingRules.Input input = VillageService.wellbeingInput(colony, economy);
+        Wellbeing wellbeing = VillageService.updateWellbeing(colony, economy);
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Bien-être de " + economy.getName() + " : " + wellbeing.score() + "/100 ===");
+        lines.add(String.format(Locale.ROOT, "Nourriture : %d (satiété moyenne %.1f / 20)", wellbeing.food(),
+                input.citizens() == 0 ? 0.0 : input.totalSaturation() / input.citizens()));
+        lines.add("Logement : " + wellbeing.housing() + " (" + input.housed() + " logé(s) sur " + input.citizens() + ")");
+        lines.add("Santé et sécurité : " + wellbeing.safety() + " (" + input.sick() + " malade(s), " + input.guards()
+                + " garde(s) pour " + input.citizens() + " habitants, objectif "
+                + Config.GUARDS_PER_HUNDRED_CITIZENS.getAsInt() + " pour 100)");
+        lines.add("Emploi : " + wellbeing.employment() + " (" + input.employedAdults() + " adulte(s) avec un métier sur "
+                + input.adults() + ")");
+        lines.add("Salaires : " + wellbeing.salary() + " (" + input.salariesPaid() + " payés au dernier jour de paie pour "
+                + input.adults() + " adulte(s))");
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return wellbeing.score();
     }
 
     private static int setCitizenAge(CommandContext<CommandSourceStack> context, VillageEconomy economy)

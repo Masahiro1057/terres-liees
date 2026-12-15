@@ -5,6 +5,8 @@ import fr.terresliees.building.TradingPostRules;
 import fr.terresliees.population.AgeGroup;
 import fr.terresliees.population.AgeRules;
 import fr.terresliees.population.OldAgeRules;
+import fr.terresliees.population.Wellbeing;
+import fr.terresliees.population.WellbeingRules;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -24,6 +26,7 @@ import com.minecolonies.api.eventbus.events.colony.ColonyCreatedModEvent;
 import com.minecolonies.api.eventbus.events.colony.ColonyDeletedModEvent;
 import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent;
 
+import fr.terresliees.Config;
 import fr.terresliees.TerresLiees;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -181,6 +184,52 @@ public final class VillageService {
                 other.onDeath(citizen.getId()); // forget it as a sibling, partner or child
             }
         }
+    }
+
+    /**
+     * What the well-being of the colony is computed from (phase 3, step 5), read from MineColonies, with the
+     * salaries actually paid on the village's last pay day.
+     */
+    public static WellbeingRules.Input wellbeingInput(IColony colony, VillageEconomy economy) {
+        Set<ResourceLocation> guardJobs = new HashSet<>();
+        for (String job : Config.GUARD_JOBS.get()) {
+            ResourceLocation id = ResourceLocation.tryParse(job);
+            if (id != null) {
+                guardJobs.add(id);
+            }
+        }
+        int citizens = 0, adults = 0, housed = 0, employed = 0, sick = 0, guards = 0;
+        double saturation = 0;
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            citizens++;
+            saturation += citizen.getSaturation();
+            if (citizen.getHomeBuilding() != null) {
+                housed++;
+            }
+            if (citizen.getCitizenDiseaseHandler() != null && citizen.getCitizenDiseaseHandler().isSick()) {
+                sick++;
+            }
+            if (citizen.isChild()) {
+                continue;
+            }
+            adults++;
+            IJob<?> job = citizen.getJob();
+            if (job != null) {
+                employed++;
+                if (guardJobs.contains(job.getJobRegistryEntry().getKey())) {
+                    guards++;
+                }
+            }
+        }
+        return new WellbeingRules.Input(citizens, adults, housed, employed, saturation, sick, guards,
+                economy.getLastDaySalariesPaid());
+    }
+
+    /** Computes and stores the village's well-being (phase 3, step 5); run once a day, after the pay day. */
+    public static Wellbeing updateWellbeing(IColony colony, VillageEconomy economy) {
+        Wellbeing wellbeing = WellbeingRules.compute(wellbeingInput(colony, economy));
+        economy.setWellbeing(wellbeing);
+        return wellbeing;
     }
 
     /** Today on the mod's calendar (phase 3, step 2). */

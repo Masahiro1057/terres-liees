@@ -69,6 +69,7 @@ public final class DailyEconomy {
                     produced += result.unitsProduced();
                     totalGdp += result.gdp();
                 }
+                VillageService.updateWellbeing(colony, economy); // phase 3, step 5: after the pay day
             } catch (ArithmeticException e) {
                 TerresLiees.LOGGER.error("Amounts of village {} are too large to compute, day skipped", economy.getName());
             }

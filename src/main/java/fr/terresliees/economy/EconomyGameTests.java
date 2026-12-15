@@ -1,6 +1,7 @@
 package fr.terresliees.economy;
 
 import fr.terresliees.population.OldAgeRules;
+import fr.terresliees.population.Wellbeing;
 import fr.terresliees.governor.GovernorRules;
 import net.minecraft.nbt.Tag;
 import fr.terresliees.governor.Priority;
@@ -754,6 +755,7 @@ public final class EconomyGameTests {
         village.addPurchasedToday(PLAYER, IRON_ORE, 12);
         data.setLastProcessedDay(12);
         village.setCitizenBirthDay(4, -150);
+        village.setWellbeing(new Wellbeing(80, 60, 40, 100, 20, 60));
         village.markCitizenAgesTracked();
         data.nextCalendarDay();
         data.nextCalendarDay();
@@ -780,6 +782,7 @@ public final class EconomyGameTests {
         check(helper, 2L, loaded.getCalendarDay(), "calendar");
         check(helper, village.getCitizenBirthDays(), copy.getCitizenBirthDays(), "citizens' birth days");
         check(helper, true, copy.areCitizenAgesTracked(), "ages tracked");
+        check(helper, village.getWellbeing(), copy.getWellbeing(), "well-being");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");

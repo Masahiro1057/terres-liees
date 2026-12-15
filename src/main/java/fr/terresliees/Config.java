@@ -469,6 +469,52 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Well-being (phase 3, step 5) ---
+
+    static {
+        BUILDER.comment("Well-being of a village, 0 to 100, from five gauges computed each day after the pay day.",
+                "The score is the weighted average of the gauges.").push("wellbeing");
+    }
+
+    public static final ModConfigSpec.IntValue WELLBEING_WEIGHT_FOOD = BUILDER
+            .comment("Weight of the food gauge (average saturation of the citizens, full at production.wellFedSaturation).")
+            .defineInRange("weightFood", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue WELLBEING_WEIGHT_HOUSING = BUILDER
+            .comment("Weight of the housing gauge (share of citizens who have a home).")
+            .defineInRange("weightHousing", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue WELLBEING_WEIGHT_SAFETY = BUILDER
+            .comment("Weight of the health and safety gauge (average of: share of citizens not sick, and guards compared",
+                    "with guardsPerHundredCitizens).")
+            .defineInRange("weightSafety", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue WELLBEING_WEIGHT_EMPLOYMENT = BUILDER
+            .comment("Weight of the employment gauge (share of adults who have a job).")
+            .defineInRange("weightEmployment", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue WELLBEING_WEIGHT_SALARY = BUILDER
+            .comment("Weight of the salary gauge (last day's average pay per adult compared with rent + food).")
+            .defineInRange("weightSalary", 20, 0, 1000);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GUARD_JOBS = BUILDER
+            .comment("MineColonies jobs that count as guards for the safety gauge.")
+            .defineListAllowEmpty("guardJobs", List.of("minecolonies:knight", "minecolonies:ranger", "minecolonies:druid"),
+                    () -> "", Config::isResourceLocation);
+
+    public static final ModConfigSpec.IntValue GUARDS_PER_HUNDRED_CITIZENS = BUILDER
+            .comment("Guards per 100 citizens for full protection (0: protection always full).")
+            .defineInRange("guardsPerHundredCitizens", 10, 0, 100);
+
+    public static final ModConfigSpec.IntValue SALARY_COMFORT_PERCENT = BUILDER
+            .comment("The salary gauge is full when the average pay per adult reaches this percentage of",
+                    "salaries.rentPerDay + salaries.foodPerDay.")
+            .defineInRange("salaryComfortPercent", 200, 1, 10000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {
