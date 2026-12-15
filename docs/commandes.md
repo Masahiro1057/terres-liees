@@ -36,6 +36,8 @@ Utiliser une commande sur une colonie qui n'a pas encore de village économique 
 | `/terresliees village <village> stock remove <objet> <quantité>` | Retire une ressource des stocks. Refusé s'il n'y en a pas assez. |
 | `/terresliees village <village> level <1-3>` | Force le niveau de spécialité. Il remonte tout seul si la colonie est assez grande. |
 | `/terresliees village <village> specialty <spécialité>` | Force la spécialité : `NONE`, `WOOD`, `ORE`, `FISHING` ou `CONSTRUCTION`. |
+| `/terresliees village <village> needs` | Besoins de base du village : pour chaque catégorie (nourriture, bois, outils par défaut), stock visé (habitants × quantité par habitant), stock, manque et surplus ; puis toutes les ressources qu'il peut vendre (surplus après stock visé, réserve de prudence du gouverneur et stock réservé aux contrats). |
+| `/terresliees village <village> population <habitants>` | Fixe le nombre d'habitants d'un village de test, qui n'a pas de colonie (pour lui donner des besoins). *Village de test uniquement : pour une colonie, c'est MineColonies qui compte.* |
 | `/terresliees village <village> relations` | Villages connus, avec la jauge de relation (−100 à +100) et l'état (allié, neutre, tendu, embargo, conflit), puis la réputation de chaque joueur. |
 | `/terresliees village <village> relation <autreVillage> set <valeur>` | Fixe la relation entre les deux villages (−100 à +100). S'ils ne se connaissaient pas, ils se rencontrent. `autreVillage` : numéro de colonie, ou numéro négatif d'un village de test. |
 | `/terresliees village <village> relation <autreVillage> add <valeur>` | Ajoute (ou retire, valeur négative) des points à la relation. |

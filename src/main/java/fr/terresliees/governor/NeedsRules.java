@@ -1,0 +1,150 @@
+package fr.terresliees.governor;
+
+import fr.terresliees.Config;
+import fr.terresliees.contract.ContractRules;
+import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.VillageEconomy;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Needs and surpluses of a village (phase 3, step 8a), what governors decide from (step 8b). A need is a category of
+ * items (an item or an item tag, config needs.basicNeeds) with a target stock per inhabitant. There is no consumption
+ * yet (step 9): once the target is reached, the need is met.
+ * <ul>
+ *   <li>target = floor(population x amount per inhabitant); deficit = target - stock of the category, if positive;</li>
+ *   <li>reserve = the governor's prudence share of needs.prudenceReserveMaxPercent: of the target for a need, of the
+ *       stock for a resource that is no need;</li>
+ *   <li>surplus of a resource = what is left after the stock its continuous contracts need each day
+ *       (ContractRules.reservedStock), the targets and the reserves.</li>
+ * </ul>
+ */
+public final class NeedsRules {
+
+    /** A configured need: a category and how many units each inhabitant needs. */
+    public record NeedCategory(String key, double perInhabitant) {
+        public boolean matches(ResourceLocation resource) {
+            if (!key.startsWith("#")) {
+                return key.equals(resource.toString());
+            }
+            ResourceLocation tag = ResourceLocation.tryParse(key.substring(1));
+            Holder<Item> item = BuiltInRegistries.ITEM.getHolder(resource).orElse(null);
+            return tag != null && item != null && item.is(TagKey.create(Registries.ITEM, tag));
+        }
+    }
+
+    /** The state of one need of a village. */
+    public record Need(NeedCategory category, long target, long stock, long deficit, long surplus) {
+    }
+
+    private NeedsRules() {
+    }
+
+    /** The configured needs, in config order (the first one is food). */
+    public static List<NeedCategory> categories() {
+        List<NeedCategory> result = new ArrayList<>();
+        for (String entry : Config.BASIC_NEEDS.get()) {
+            String[] parts = entry.split("=");
+            if (parts.length == 2) {
+                try {
+                    result.add(new NeedCategory(parts[0].trim(), Double.parseDouble(parts[1].trim())));
+                } catch (NumberFormatException e) {
+                    // rejected by the config validator anyway
+                }
+            }
+        }
+        return result;
+    }
+
+    /** True if the resource belongs to the first configured need (food). */
+    public static boolean isFood(ResourceLocation resource) {
+        List<NeedCategory> categories = categories();
+        return !categories.isEmpty() && categories.get(0).matches(resource);
+    }
+
+    public static long target(VillageEconomy village, NeedCategory category) {
+        return (long) Math.floor(village.getPopulation() * category.perInhabitant() + 1e-9);
+    }
+
+    /** Safety reserve on top of an amount: prudence x needs.prudenceReserveMaxPercent / 100 of it. */
+    public static long reserve(VillageEconomy village, long amount) {
+        int prudence = village.getGovernor() == null ? 0 : village.getGovernor().prudence();
+        return amount * prudence * Config.PRUDENCE_RESERVE_MAX_PERCENT.getAsInt() / 10_000;
+    }
+
+    /** Stock of all the village's resources in the category. */
+    public static long stockOf(VillageEconomy village, NeedCategory category) {
+        long stock = 0;
+        for (Map.Entry<ResourceLocation, Long> entry : village.getStocks().entrySet()) {
+            if (category.matches(entry.getKey())) {
+                stock += entry.getValue();
+            }
+        }
+        return stock;
+    }
+
+    /** Stock of the category that the village's continuous contracts need each day. */
+    private static long reservedOf(EconomyData data, VillageEconomy village, NeedCategory category) {
+        long reserved = 0;
+        for (ResourceLocation resource : village.getStocks().keySet()) {
+            if (category.matches(resource)) {
+                reserved += ContractRules.reservedStock(data, village.getId(), resource);
+            }
+        }
+        return reserved;
+    }
+
+    /** Every configured need of the village, with its target, stock, deficit and surplus. */
+    public static List<Need> needs(EconomyData data, VillageEconomy village) {
+        List<Need> result = new ArrayList<>();
+        for (NeedCategory category : categories()) {
+            long target = target(village, category);
+            long stock = stockOf(village, category);
+            long deficit = Math.max(0, target - stock);
+            long surplus = Math.max(0, stock - reservedOf(data, village, category) - target - reserve(village, target));
+            result.add(new Need(category, target, stock, deficit, surplus));
+        }
+        return result;
+    }
+
+    /** Units of the resource the village can spare (see the class description). */
+    public static long surplus(EconomyData data, VillageEconomy village, ResourceLocation resource) {
+        long stock = village.getStock(resource);
+        long free = stock - ContractRules.reservedStock(data, village.getId(), resource);
+        boolean isNeed = false;
+        for (NeedCategory category : categories()) {
+            if (category.matches(resource)) {
+                isNeed = true;
+                long target = target(village, category);
+                long categorySurplus = stockOf(village, category) - reservedOf(data, village, category) - target
+                        - reserve(village, target);
+                free = Math.min(free, categorySurplus);
+            }
+        }
+        if (!isNeed) {
+            free -= reserve(village, stock);
+        }
+        return Math.max(0, free);
+    }
+
+    /** Every resource the village can spare, with the amount. */
+    public static Map<ResourceLocation, Long> surpluses(EconomyData data, VillageEconomy village) {
+        Map<ResourceLocation, Long> result = new LinkedHashMap<>();
+        for (ResourceLocation resource : village.getStocks().keySet()) {
+            long surplus = surplus(data, village, resource);
+            if (surplus > 0) {
+                result.put(resource, surplus);
+            }
+        }
+        return result;
+    }
+}

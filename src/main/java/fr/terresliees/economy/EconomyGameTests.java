@@ -763,6 +763,7 @@ public final class EconomyGameTests {
         VillageEconomy neighbor = data.createTestVillage(Level.OVERWORLD, "Voisin");
         RelationRules.set(village, neighbor, -35);
         village.markNeighborsDiscovered();
+        village.setPopulation(27);
         ReputationRules.set(village, PLAYER, 12);
         neighbor.addStock(OAK_LOG, 5);
         Contract contract = ContractRules.signExchange(data, village, OAK_LOG, 3, 2, neighbor, IRON_ORE, 1, 5, 7).contract();
@@ -797,6 +798,7 @@ public final class EconomyGameTests {
         check(helper, village.getRelations(), copy.getRelations(), "relations");
         check(helper, village.getRelation(neighbor.getId()), loaded.get(neighbor.getId()).orElseThrow().getRelation(village.getId()), "other side");
         check(helper, true, copy.areNeighborsDiscovered(), "neighbours discovered");
+        check(helper, 27, copy.getPopulation(), "population");
         check(helper, 12, copy.getPlayerReputation(PLAYER), "player reputation");
         check(helper, data.getContracts().size(), loaded.getContracts().size(), "contracts");
         Contract copyContract = loaded.getContract(contract.id()).orElseThrow();

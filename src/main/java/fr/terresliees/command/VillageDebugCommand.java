@@ -1,5 +1,6 @@
 package fr.terresliees.command;
 
+import fr.terresliees.governor.NeedsRules;
 import fr.terresliees.contract.ContractType;
 import fr.terresliees.contract.ContractRules;
 import fr.terresliees.contract.Contract;
@@ -82,6 +83,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
+ *        | needs | population &lt;n&gt; (test villages)
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
@@ -121,6 +123,8 @@ public final class VillageDebugCommand {
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
             Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
+    private static final SimpleCommandExceptionType POPULATION_OF_COLONY = new SimpleCommandExceptionType(
+            Component.literal("La population d'une vraie colonie vient de MineColonies : seule celle d'un village de test se règle."));
     private static final DynamicCommandExceptionType CONTRACT_REFUSED = new DynamicCommandExceptionType(
             reason -> Component.literal("Contrat refusé : " + reason));
     private static final DynamicCommandExceptionType TRADE_FAILED = new DynamicCommandExceptionType(
@@ -258,6 +262,11 @@ public final class VillageDebugCommand {
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("needs")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
+                .then(Commands.literal("population")
+                        .then(Commands.argument("inhabitants", IntegerArgumentType.integer(0, 100000))
+                                .executes(ctx -> setPopulation(ctx, resolver))))
                 .then(Commands.literal("relations")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showRelations)))
                 .then(Commands.literal("relation")
@@ -608,6 +617,34 @@ public final class VillageDebugCommand {
     private static int rerollGovernor(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setGovernor(GovernorRules.generate(RandomSource.create(), today(context)));
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
+    }
+
+    // --- Needs (phase 3, step 8a) ---
+
+    private static int showNeeds(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Besoins de " + economy.getName() + " (" + economy.getPopulation() + " habitants) ===");
+        for (NeedsRules.Need need : NeedsRules.needs(data, economy)) {
+            lines.add("  - " + need.category().key() + " : visé " + need.target() + ", stock " + need.stock()
+                    + (need.deficit() > 0 ? ", MANQUE " + need.deficit() : "") + ", surplus " + need.surplus());
+        }
+        Map<ResourceLocation, Long> surpluses = NeedsRules.surpluses(data, economy);
+        lines.add("Surplus vendables : " + (surpluses.isEmpty() ? "aucun" : ""));
+        surpluses.forEach((resource, amount) -> lines.add("  - " + resource + " : " + amount));
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return surpluses.size();
+    }
+
+    private static int setPopulation(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        if (target.colony() != null) {
+            throw POPULATION_OF_COLONY.create();
+        }
+        int inhabitants = IntegerArgumentType.getInteger(context, "inhabitants");
+        target.economy().setPopulation(inhabitants);
+        return reply(context, target.economy().getName() + " : " + inhabitants + " habitants");
     }
 
     // --- Contracts (phase 3, step 7) ---

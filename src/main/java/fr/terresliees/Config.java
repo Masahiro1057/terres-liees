@@ -608,6 +608,29 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Needs (phase 3, step 8a) ---
+
+    static {
+        BUILDER.comment("Basic needs of a village: the stock it wants to hold per inhabitant. Governors buy what is missing",
+                "and only sell what is beyond it (step 8). No consumption yet (step 9).").push("needs");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BASIC_NEEDS = BUILDER
+            .comment("\"category=units per inhabitant\": a category is an item id or an item tag (#namespace:path);",
+                    "the amount may have decimals. The village wants floor(inhabitants x amount) units of the category.",
+                    "The first category is the food category (governors with the well-being priority see to it first).")
+            .defineListAllowEmpty("basicNeeds", List.of("#c:foods=3", "#minecraft:logs=2", "#c:tools=0.2"),
+                    () -> "", Config::isNeed);
+
+    public static final ModConfigSpec.IntValue PRUDENCE_RESERVE_MAX_PERCENT = BUILDER
+            .comment("Safety reserve kept on top of a need's target (or of the stock, for a resource that is no need),",
+                    "as a percentage at prudence 100; it grows with the governor's prudence (0 at prudence 0).")
+            .defineInRange("prudenceReserveMaxPercent", 50, 0, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {
@@ -711,6 +734,25 @@ public class Config {
 
     private static boolean validateItemName(final Object obj) {
         return obj instanceof String itemName && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemName));
+    }
+
+    private static boolean isNeed(final Object obj) {
+        if (!(obj instanceof String text)) {
+            return false;
+        }
+        String[] parts = text.split("=");
+        if (parts.length != 2) {
+            return false;
+        }
+        String key = parts[0].trim();
+        if (ResourceLocation.tryParse(key.startsWith("#") ? key.substring(1) : key) == null) {
+            return false;
+        }
+        try {
+            return Double.parseDouble(parts[1].trim()) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private static boolean isResourceLocation(final Object obj) {

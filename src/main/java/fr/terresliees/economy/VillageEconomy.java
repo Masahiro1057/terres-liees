@@ -72,6 +72,8 @@ public class VillageEconomy {
     private boolean neighborsDiscovered;
     /** Reputation of each player with this village, -100 to +100 (phase 3, step 6). */
     private final Map<UUID, Integer> playerReputations = new LinkedHashMap<>();
+    /** Inhabitants (phase 3, step 8a): the colony's citizens, or set by command for a test village. */
+    private int population;
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
     private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
@@ -424,6 +426,19 @@ public class VillageEconomy {
         }
     }
 
+    // --- Population (phase 3, step 8a) ---
+
+    public int getPopulation() {
+        return population;
+    }
+
+    public void setPopulation(int population) {
+        if (population != this.population) {
+            this.population = Math.max(0, population);
+            onChange.run();
+        }
+    }
+
     // --- Well-being (phase 3, step 5) ---
 
     /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
@@ -709,6 +724,7 @@ public class VillageEconomy {
         });
         tag.put("relations", relationList);
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
+        tag.putInt("population", population);
         ListTag reputationList = new ListTag();
         playerReputations.forEach((player, value) -> {
             CompoundTag entry = new CompoundTag();
@@ -799,6 +815,7 @@ public class VillageEconomy {
             economy.relations.put(VillageId.load(entry.getCompound("village")), entry.getInt("value"));
         }
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
+        economy.population = tag.getInt("population");
         for (Tag element : tag.getList("playerReputations", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;
             economy.playerReputations.put(entry.getUUID("player"), entry.getInt("value"));
