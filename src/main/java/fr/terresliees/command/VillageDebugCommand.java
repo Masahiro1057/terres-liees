@@ -1,5 +1,7 @@
 package fr.terresliees.command;
 
+import fr.terresliees.governor.RightHand;
+import fr.terresliees.governor.PendingProposal;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import fr.terresliees.governor.GovernorDecisions;
 import fr.terresliees.governor.NeedsRules;
@@ -86,6 +88,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
  *        | needs | population &lt;n&gt; (test villages) | autonomous &lt;true|false&gt; | decide
+ *        | delegate &lt;true|false&gt; | advise | proposals | proposal &lt;n&gt; accept|refuse
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
@@ -125,6 +128,10 @@ public final class VillageDebugCommand {
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
             Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
+    private static final SimpleCommandExceptionType DECIDES_ALONE = new SimpleCommandExceptionType(
+            Component.literal("Ce village décide seul (autonome ou délégué) : il n'a pas de recommandations à attendre."));
+    private static final DynamicCommandExceptionType UNKNOWN_PROPOSAL = new DynamicCommandExceptionType(
+            id -> Component.literal("Aucune proposition n°" + id + " en attente pour ce village."));
     private static final SimpleCommandExceptionType NOT_AUTONOMOUS = new SimpleCommandExceptionType(
             Component.literal("Ce village n'est pas autonome : c'est une colonie de joueur (voir « autonomous true »)."));
     private static final SimpleCommandExceptionType POPULATION_OF_COLONY = new SimpleCommandExceptionType(
@@ -269,6 +276,19 @@ public final class VillageDebugCommand {
                 .then(Commands.literal("autonomous")
                         .then(Commands.argument("autonomous", BoolArgumentType.bool())
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setAutonomous))))
+                .then(Commands.literal("delegate")
+                        .then(Commands.argument("delegated", BoolArgumentType.bool())
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setDelegated))))
+                .then(Commands.literal("advise")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::adviseNow)))
+                .then(Commands.literal("proposals")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::listProposals)))
+                .then(Commands.literal("proposal")
+                        .then(Commands.argument("proposalId", IntegerArgumentType.integer(1))
+                                .then(Commands.literal("accept")
+                                        .executes(ctx -> run(ctx, resolver, (c, economy) -> answerProposal(c, economy, true))))
+                                .then(Commands.literal("refuse")
+                                        .executes(ctx -> run(ctx, resolver, (c, economy) -> answerProposal(c, economy, false))))))
                 .then(Commands.literal("decide")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::decideNow)))
                 .then(Commands.literal("needs")
@@ -382,7 +402,9 @@ public final class VillageDebugCommand {
         long today = today(context);
         lines.add("Date : " + describeDate(today));
         lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
-        lines.add("Direction : " + (economy.isAutonomous() ? "autonome (le gouverneur décide)" : "colonie de joueur (bras droit)")
+        lines.add("Direction : " + (economy.isAutonomous() ? "autonome (le gouverneur décide)"
+                : economy.isDelegated() ? "colonie de joueur, bras droit délégué (il décide seul)"
+                : "colonie de joueur (le bras droit conseille, " + RightHand.pendingOf(EconomyData.get(context.getSource().getServer()), economy.getId()).size() + " proposition(s) en attente)")
                 + (economy.getLastDecision().isEmpty() ? "" : " ; dernière décision : " + economy.getLastDecision()));
         if (!economy.getCitizenBirthDays().isEmpty()) {
             Map<AgeGroup, Integer> groups = new EnumMap<>(AgeGroup.class);
@@ -642,7 +664,7 @@ public final class VillageDebugCommand {
 
     private static int decideNow(CommandContext<CommandSourceStack> context, VillageEconomy economy)
             throws CommandSyntaxException {
-        if (!economy.isAutonomous()) {
+        if (!economy.decidesAlone()) {
             throw NOT_AUTONOMOUS.create();
         }
         EconomyData data = EconomyData.get(context.getSource().getServer());
@@ -653,6 +675,78 @@ public final class VillageDebugCommand {
         }
         return reply(context, "Proposition : " + GovernorDecisions.describe(data, decision.proposal()) + " -> "
                 + decision.answer().label() + (decision.contract() != null ? " (contrat n°" + decision.contract().id() + ")" : ""));
+    }
+
+    // --- Right hand (phase 3, step 8c) ---
+
+    private static int setDelegated(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        boolean delegated = BoolArgumentType.getBool(context, "delegated");
+        economy.setDelegated(delegated);
+        return reply(context, delegated
+                ? "Le bras droit de " + economy.getName() + " décide maintenant seul, comme un gouverneur."
+                : "Le bras droit de " + economy.getName() + " conseille de nouveau : vous décidez.");
+    }
+
+    private static int adviseNow(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        if (economy.decidesAlone()) {
+            throw DECIDES_ALONE.create();
+        }
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        PendingProposal pending = RightHand.recommend(data, economy);
+        if (pending == null) {
+            return reply(context, "Le bras droit n'a rien de nouveau à recommander (aucun manque qu'un village autonome"
+                    + " peut combler, aucun surplus qu'il demande, ou la même proposition attend déjà).");
+        }
+        return reply(context, describePending(data, pending));
+    }
+
+    private static int listProposals(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        List<PendingProposal> pendings = RightHand.pendingOf(data, economy.getId());
+        if (pendings.isEmpty()) {
+            return reply(context, "Aucune proposition en attente pour " + economy.getName() + ".");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Propositions en attente pour " + economy.getName() + " ===");
+        for (PendingProposal pending : pendings) {
+            lines.add(describePending(data, pending));
+        }
+        lines.add("Répondre : /terresliees village " + (economy.getId().isTest() ? economy.getId().colonyId() : "here")
+                + " proposal <n> accept|refuse");
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return pendings.size();
+    }
+
+    private static String describePending(EconomyData data, PendingProposal pending) {
+        String from = pending.fromRightHand() ? "bras droit"
+                : "offre de " + data.get(pending.proposal().initiator()).map(VillageEconomy::getName).orElse("?");
+        return "n°" + pending.id() + " (" + from + ", encore " + Math.max(0, RightHand.daysLeft(pending, data.getCalendarDay()))
+                + " j) : " + GovernorDecisions.describe(data, pending.proposal())
+                + (pending.advice().isEmpty() ? "" : "\n    Conseil : " + pending.advice());
+    }
+
+    private static int answerProposal(CommandContext<CommandSourceStack> context, VillageEconomy economy, boolean accept)
+            throws CommandSyntaxException {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        int id = IntegerArgumentType.getInteger(context, "proposalId");
+        PendingProposal pending = data.getProposal(id).orElse(null);
+        if (pending == null || !pending.colony().equals(economy.getId())) {
+            throw UNKNOWN_PROPOSAL.create(id);
+        }
+        if (!accept) {
+            RightHand.refuse(data, id);
+            return reply(context, "Proposition n°" + id + " refusée.");
+        }
+        RightHand.Acceptance acceptance = RightHand.accept(data, id);
+        return switch (acceptance.result()) {
+            case SIGNED -> reply(context, "Proposition n°" + id + " acceptée : "
+                    + (acceptance.contract() != null && data.getContract(acceptance.contract().id()).isPresent()
+                    ? "contrat n°" + acceptance.contract().id() + " signé." : "commande livrée."));
+            case PARTNER_REFUSED -> reply(context, "Le partenaire a changé d'avis : " + acceptance.answer().label() + ".");
+            case NOT_SIGNED -> reply(context, "Le contrat n'a pas pu être signé (place de marchand, relation ou trésor).");
+            case NOT_FOUND -> throw UNKNOWN_PROPOSAL.create(id);
+        };
     }
 
     // --- Needs (phase 3, step 8a) ---

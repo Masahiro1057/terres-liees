@@ -1,5 +1,9 @@
 package fr.terresliees.economy;
 
+import java.util.ArrayList;
+import fr.terresliees.governor.RightHand;
+import fr.terresliees.governor.PendingProposal;
+import fr.terresliees.governor.GovernorDecisions;
 import java.util.List;
 
 import com.minecolonies.api.colony.IColony;
@@ -101,7 +105,10 @@ public final class DailyEconomy {
                 }
             }
             ContractRules.runDay(data, today); // supply contracts (phase 3, step 7)
-            fr.terresliees.governor.GovernorDecisions.runDay(data); // new contracts start tomorrow (step 8b)
+            // Governors decide, right hands recommend; new contracts start tomorrow (phase 3, steps 8b and 8c).
+            List<PendingProposal> newProposals = new ArrayList<>(GovernorDecisions.runDay(data));
+            newProposals.addAll(RightHand.runDay(data, today));
+            newProposals.forEach(pending -> VillageService.notifyProposal(server, data, pending));
             for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
                 if (colony.getWorld() == null) {
                     continue;

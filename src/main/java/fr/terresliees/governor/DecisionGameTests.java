@@ -149,9 +149,6 @@ public final class DecisionGameTests {
         check(helper, rich.getId(), sale.seller(), "the wealth governor sells");
         check(helper, BREAD, sale.resource(), "what the other needs");
 
-        // A player's colony does not answer governors (its right hand will, step 8c).
-        hungry.setAutonomous(false);
-        check(helper, null, GovernorDecisions.decide(other, rich).proposal(), "no autonomous partner");
         helper.succeed();
     }
 

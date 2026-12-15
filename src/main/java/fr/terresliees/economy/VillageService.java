@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.PendingProposal;
+import fr.terresliees.governor.GovernorDecisions;
 import fr.terresliees.building.BuildingTradingPost;
 import fr.terresliees.building.TradingPostRules;
 import fr.terresliees.diplomacy.RelationRules;
@@ -191,6 +193,25 @@ public final class VillageService {
                 other.onDeath(citizen.getId()); // forget it as a sibling, partner or child
             }
         }
+    }
+
+    /**
+     * Tells the managers of a player's colony that a proposal waits for their decision (phase 3, step 8c). Nothing
+     * for test villages or unloaded worlds.
+     */
+    public static void notifyProposal(net.minecraft.server.MinecraftServer server, EconomyData data, PendingProposal pending) {
+        VillageId id = pending.colony();
+        ServerLevel level = id.isTest() ? null : server.getLevel(id.dimension());
+        IColony colony = level == null ? null : IColonyManager.getInstance().getColonyByWorld(id.colonyId(), level);
+        if (colony == null) {
+            return;
+        }
+        String from = pending.fromRightHand() ? "Votre bras droit recommande" : "Offre de "
+                + data.get(pending.proposal().initiator()).map(VillageEconomy::getName).orElse("?");
+        MessageUtils.format(Component.literal("[Terres Liées] " + from + " (n°" + pending.id() + ") : "
+                + GovernorDecisions.describe(data, pending.proposal())
+                + (pending.advice().isEmpty() ? "" : ". " + pending.advice())
+                + " Voir : /terresliees village here proposals")).sendTo(colony).forManagers();
     }
 
     /**

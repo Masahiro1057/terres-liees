@@ -75,6 +75,8 @@ public class VillageEconomy {
     private final Map<UUID, Integer> playerReputations = new LinkedHashMap<>();
     /** True for a village run by its governor; false for a player's colony, run by the player (phase 3, step 8). */
     private boolean autonomous;
+    /** A player's colony whose right hand decides alone, like a governor (phase 3, step 8c). */
+    private boolean delegated;
     /** Center of the colony, for distances (phase 3, step 8b); null for test villages. */
     private BlockPos center;
     /** What the governor (or right hand) decided last, for the debug command (phase 3, step 8). */
@@ -446,6 +448,22 @@ public class VillageEconomy {
         }
     }
 
+    public boolean isDelegated() {
+        return delegated;
+    }
+
+    public void setDelegated(boolean delegated) {
+        if (delegated != this.delegated) {
+            this.delegated = delegated;
+            onChange.run();
+        }
+    }
+
+    /** True if its governor (autonomous village) or its right hand (delegated colony) decides alone. */
+    public boolean decidesAlone() {
+        return autonomous || delegated;
+    }
+
     public BlockPos getCenter() {
         return center;
     }
@@ -766,6 +784,7 @@ public class VillageEconomy {
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
         tag.putInt("population", population);
         tag.putBoolean("autonomous", autonomous);
+        tag.putBoolean("delegated", delegated);
         if (center != null) {
             tag.putLong("center", center.asLong());
         }
@@ -863,6 +882,7 @@ public class VillageEconomy {
         economy.population = tag.getInt("population");
         // Saved before step 8: test villages are autonomous, colonies belong to players.
         economy.autonomous = tag.contains("autonomous") ? tag.getBoolean("autonomous") : economy.getId().isTest();
+        economy.delegated = tag.getBoolean("delegated");
         if (tag.contains("center")) {
             economy.center = BlockPos.of(tag.getLong("center"));
         }

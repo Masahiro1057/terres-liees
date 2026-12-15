@@ -683,6 +683,20 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Right hand (phase 3, step 8c) ---
+
+    static {
+        BUILDER.comment("The right hand of a player's colony: it recommends, the player decides.").push("rightHand");
+    }
+
+    public static final ModConfigSpec.IntValue PROPOSAL_EXPIRY_DAYS = BUILDER
+            .comment("Days a proposal waits for the player's decision before it expires.")
+            .defineInRange("proposalExpiryDays", 3, 1, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

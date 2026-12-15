@@ -47,6 +47,7 @@ public final class GovernorDecisions {
     /** The partner's answer. */
     public enum Answer {
         ACCEPTED("acceptée"),
+        PENDING("en attente de la décision du joueur"),
         RELATION("refusée : relation trop mauvaise"),
         PRICE("refusée : prix trop bas"),
         NO_SURPLUS("refusée : pas assez de surplus"),
@@ -66,34 +67,57 @@ public final class GovernorDecisions {
         }
     }
 
-    /** What a governor did today: its proposal (null: nothing to propose) and the partner's answer. */
-    public record Decision(Proposal proposal, Answer answer, Contract contract) {
+    /**
+     * What a governor did today: its proposal (null: nothing to propose), the partner's answer, the signed contract
+     * and, for a player's colony, the new pending offer (null if the same offer was already waiting).
+     */
+    public record Decision(Proposal proposal, Answer answer, Contract contract, PendingProposal offer) {
     }
 
     private GovernorDecisions() {
     }
 
-    /** Runs the decisions of every autonomous village, once per calendar day. */
-    public static void runDay(EconomyData data) {
+    /**
+     * Runs the decisions of every village that decides alone (autonomous, or a delegated player's colony), once per
+     * calendar day.
+     *
+     * @return the new offers waiting for a player's decision, for the messages
+     */
+    public static List<PendingProposal> runDay(EconomyData data) {
+        List<PendingProposal> offers = new ArrayList<>();
         for (VillageEconomy village : new ArrayList<>(data.getAll())) {
-            if (village.isAutonomous()) {
-                decide(data, village);
+            if (village.decidesAlone()) {
+                Decision decision = decide(data, village);
+                if (decision.offer() != null) {
+                    offers.add(decision.offer());
+                }
             }
         }
+        return offers;
     }
 
-    /** The governor's decision of the day: proposes the best contract to an autonomous partner, which answers. */
+    /**
+     * The governor's decision of the day: proposes the best contract to a partner, which answers; a player's colony
+     * gets it as a pending offer (step 8c).
+     */
     public static Decision decide(EconomyData data, VillageEconomy village) {
-        Proposal proposal = bestProposal(data, village, false);
+        Proposal proposal = bestProposal(data, village, true);
         if (proposal == null) {
-            return new Decision(null, null, null);
+            return new Decision(null, null, null, null);
         }
         VillageEconomy partner = data.get(proposal.responder()).orElse(null);
+        if (partner != null && !partner.decidesAlone()) {
+            PendingProposal offer = RightHand.addOffer(data, proposal);
+            String text = describe(data, proposal) + " (" + Answer.PENDING.label() + ")";
+            village.setLastDecision(text);
+            LOGGER.info("Governor of {}: {}", village.getName(), text);
+            return new Decision(proposal, Answer.PENDING, null, offer);
+        }
         Answer answer = partner == null ? Answer.GONE : answer(data, partner, proposal);
         Contract contract = null;
         if (answer == Answer.ACCEPTED) {
             contract = sign(data, proposal);
-            if (contract == null && proposal.kind() != Proposal.Kind.DIRECT) {
+            if (contract == null) {
                 answer = Answer.NO_PLACE;
             }
         }
@@ -103,7 +127,7 @@ public final class GovernorDecisions {
             partner.setLastDecision("reçu de " + village.getName() + " : " + text);
         }
         LOGGER.info("Governor of {}: {}", village.getName(), text);
-        return new Decision(proposal, answer, contract);
+        return new Decision(proposal, answer, contract, null);
     }
 
     public static String describe(EconomyData data, Proposal proposal) {
@@ -118,7 +142,7 @@ public final class GovernorDecisions {
 
     /**
      * The best proposal the village's governor can make today, or null. includePlayers: whether a player's colony
-     * (not autonomous) may be the partner (step 8c: offers to the player).
+     * whose right hand does not decide alone may be the partner (its player then decides, step 8c).
      */
     public static Proposal bestProposal(EconomyData data, VillageEconomy village, boolean includePlayers) {
         Governor governor = village.getGovernor();
@@ -198,7 +222,7 @@ public final class GovernorDecisions {
         List<VillageEconomy> result = new ArrayList<>();
         for (VillageId id : village.getRelations().keySet()) {
             VillageEconomy other = data.get(id).orElse(null);
-            if (other == null || (!other.isAutonomous() && !includePlayers) || !relationAllows(village, other)
+            if (other == null || (!other.decidesAlone() && !includePlayers) || !relationAllows(village, other)
                     || !relationAllows(other, village)) {
                 continue;
             }
@@ -290,7 +314,7 @@ public final class GovernorDecisions {
         int days = cautiousNeutral ? Config.DECISION_CONTRACT_DAYS_MIN.getAsInt() : contractDays(initiator);
 
         // Crossed needs: the buyer has in surplus something the seller lacks.
-        if (hasFreeAiPlace(data, seller) && hasFreeAiPlace(data, buyer)) {
+        if (placeFor(data, seller) && placeFor(data, buyer)) {
             ResourceLocation counter = null;
             long counterWanted = 0;
             for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, buyer).entrySet()) {
@@ -307,7 +331,7 @@ public final class GovernorDecisions {
                         negotiatedPrice(buyer, counter), days);
             }
         }
-        if (wanted <= Config.DECISION_SMALL_DEFICIT.getAsInt() || !hasFreeAiPlace(data, buyer)) {
+        if (wanted <= Config.DECISION_SMALL_DEFICIT.getAsInt() || !placeFor(data, buyer)) {
             long affordable = price == 0 ? wanted : Math.min(wanted, buyer.getTreasury() / price);
             if (affordable <= 0) {
                 return null;
@@ -366,22 +390,30 @@ public final class GovernorDecisions {
         return ContractRules.placesUsed(data, village.getId()) < allowed;
     }
 
+    /** A free place for a new continuous contract: the governors' rule, or any free place for a player who decides. */
+    private static boolean placeFor(EconomyData data, VillageEconomy village) {
+        return village.decidesAlone() ? hasFreeAiPlace(data, village) : ContractRules.hasFreePlace(data, village);
+    }
+
     private static boolean isCautious(VillageEconomy village) {
         return village.getGovernor() != null && GovernorRules.personality(village.getGovernor()) == Personality.CAUTIOUS;
     }
 
     // --- Answer and signing ---
 
-    /** The responder's answer to a proposal, with its own rules. */
+    /**
+     * A party's answer to a proposal, with its own rules (usually the responder; step 8c also asks a governor again
+     * when the player accepts its offer).
+     */
     public static Answer answer(EconomyData data, VillageEconomy responder, Proposal proposal) {
-        VillageEconomy initiator = data.get(proposal.initiator()).orElse(null);
-        if (initiator == null) {
+        boolean sells = responder.getId().equals(proposal.seller());
+        VillageEconomy other = data.get(sells ? proposal.buyer() : proposal.seller()).orElse(null);
+        if (other == null) {
             return Answer.GONE;
         }
-        if (!relationAllows(responder, initiator)) {
+        if (!relationAllows(responder, other)) {
             return Answer.RELATION;
         }
-        boolean sells = responder.getId().equals(proposal.seller());
         boolean continuous = proposal.kind() != Proposal.Kind.DIRECT;
         if (continuous && !hasFreeAiPlace(data, responder)) {
             return Answer.NO_PLACE;
@@ -411,7 +443,7 @@ public final class GovernorDecisions {
             }
             return Answer.ACCEPTED;
         }
-        if (proposal.unitPrice() > PriceRules.exportPrice(initiator, proposal.resource())) {
+        if (proposal.unitPrice() > PriceRules.exportPrice(other, proposal.resource())) {
             return Answer.PRICE;
         }
         if (responder.getTreasury() / Math.max(1, proposal.unitPrice()) < proposal.amount()) {
@@ -420,7 +452,7 @@ public final class GovernorDecisions {
         return Answer.ACCEPTED;
     }
 
-    /** Signs the proposal through ContractRules; null if it could not be signed (or a direct order ended at once). */
+    /** Signs the proposal through ContractRules; null if it could not be signed (a direct order may be closed already). */
     public static Contract sign(EconomyData data, Proposal proposal) {
         VillageEconomy seller = data.get(proposal.seller()).orElse(null);
         VillageEconomy buyer = data.get(proposal.buyer()).orElse(null);

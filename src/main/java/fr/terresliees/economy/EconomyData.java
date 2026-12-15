@@ -1,5 +1,6 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.PendingProposal;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -48,6 +49,9 @@ public class EconomyData extends SavedData {
     /** Supply contracts in force, by id (phase 3, step 7). Changed only through ContractRules. */
     private final Map<Integer, Contract> contracts = new LinkedHashMap<>();
     private int nextContractId = 1;
+    /** Proposals waiting for a player's decision, by id (phase 3, step 8c). Changed only through RightHand. */
+    private final Map<Integer, PendingProposal> proposals = new LinkedHashMap<>();
+    private int nextProposalId = 1;
 
     public static EconomyData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
@@ -94,6 +98,8 @@ public class EconomyData extends SavedData {
         if (villages.remove(id) != null) {
             villages.values().forEach(other -> other.forgetVillage(id)); // relations (phase 3, step 6)
             contracts.values().removeIf(contract -> contract.involves(id)); // contracts (phase 3, step 7)
+            proposals.values().removeIf(pending -> pending.proposal().seller().equals(id)
+                    || pending.proposal().buyer().equals(id)); // pending proposals (step 8c)
             setDirty();
         }
     }
@@ -139,6 +145,32 @@ public class EconomyData extends SavedData {
         }
     }
 
+    // --- Pending proposals (phase 3, step 8c): use RightHand to add, accept, refuse and expire them ---
+
+    public Collection<PendingProposal> getProposals() {
+        return Collections.unmodifiableCollection(proposals.values());
+    }
+
+    public Optional<PendingProposal> getProposal(int id) {
+        return Optional.ofNullable(proposals.get(id));
+    }
+
+    public int nextProposalId() {
+        setDirty();
+        return nextProposalId++;
+    }
+
+    public void putProposal(PendingProposal proposal) {
+        proposals.put(proposal.id(), proposal);
+        setDirty();
+    }
+
+    public void removeProposal(int id) {
+        if (proposals.remove(id) != null) {
+            setDirty();
+        }
+    }
+
     public long getCalendarDay() {
         return calendarDay;
     }
@@ -163,6 +195,10 @@ public class EconomyData extends SavedData {
         contracts.values().forEach(contract -> contractList.add(contract.save()));
         tag.put("contracts", contractList);
         tag.putInt("nextContractId", nextContractId);
+        ListTag proposalList = new ListTag();
+        proposals.values().forEach(pending -> proposalList.add(pending.save()));
+        tag.put("proposals", proposalList);
+        tag.putInt("nextProposalId", nextProposalId);
         ListTag list = new ListTag();
         villages.values().forEach(economy -> list.add(economy.save()));
         tag.put("villages", list);
@@ -182,6 +218,13 @@ public class EconomyData extends SavedData {
             }
         }
         data.nextContractId = Math.max(1, tag.getInt("nextContractId"));
+        for (Tag element : tag.getList("proposals", Tag.TAG_COMPOUND)) {
+            PendingProposal pending = PendingProposal.load((CompoundTag) element);
+            if (pending != null) {
+                data.proposals.put(pending.id(), pending);
+            }
+        }
+        data.nextProposalId = Math.max(1, tag.getInt("nextProposalId"));
         int version = tag.getInt("dataVersion");
         if (version > DATA_VERSION) {
             TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "

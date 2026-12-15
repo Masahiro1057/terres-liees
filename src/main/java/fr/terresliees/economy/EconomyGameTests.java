@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import fr.terresliees.governor.PendingProposal;
+import fr.terresliees.governor.Proposal;
 import fr.terresliees.contract.Contract;
 import fr.terresliees.contract.ContractRules;
 import fr.terresliees.diplomacy.RelationRules;
@@ -771,6 +773,11 @@ public final class EconomyGameTests {
         neighbor.addStock(OAK_LOG, 5);
         Contract contract = ContractRules.signExchange(data, village, OAK_LOG, 3, 2, neighbor, IRON_ORE, 1, 5, 7).contract();
         ContractRules.placeOrder(data, neighbor, village, IRON_ORE, 50, 3); // the neighbour has no iron: pending
+        PendingProposal pending = new PendingProposal(data.nextProposalId(), village.getId(),
+                new Proposal(Proposal.Kind.EXCHANGE, neighbor.getId(), neighbor.getId(), village.getId(), OAK_LOG, 4, 2,
+                        IRON_ORE, 1, 6, 9), 3, false, "conseil");
+        data.putProposal(pending);
+        village.setDelegated(true);
         village.markCitizenAgesTracked();
         data.nextCalendarDay();
         data.nextCalendarDay();
@@ -809,6 +816,9 @@ public final class EconomyGameTests {
         Contract copyContract = loaded.getContract(contract.id()).orElseThrow();
         check(helper, contract.save(), copyContract.save(), "contract content");
         check(helper, data.nextContractId(), loaded.nextContractId(), "next contract id");
+        check(helper, pending, loaded.getProposal(pending.id()).orElse(null), "pending proposal");
+        check(helper, data.nextProposalId(), loaded.nextProposalId(), "next proposal id");
+        check(helper, true, copy.isDelegated(), "delegation");
         check(helper, village.getWallets(), copy.getWallets(), "wallets");
         check(helper, 30L, copy.getLastDaySalariesPaid(), "salaries paid");
         check(helper, 5L, copy.getLastDaySalariesUnpaid(), "salaries unpaid");
