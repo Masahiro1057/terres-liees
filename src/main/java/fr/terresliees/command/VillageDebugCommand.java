@@ -1,5 +1,7 @@
 package fr.terresliees.command;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import fr.terresliees.governor.GovernorDecisions;
 import fr.terresliees.governor.NeedsRules;
 import fr.terresliees.contract.ContractType;
 import fr.terresliees.contract.ContractRules;
@@ -83,7 +85,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
- *        | needs | population &lt;n&gt; (test villages)
+ *        | needs | population &lt;n&gt; (test villages) | autonomous &lt;true|false&gt; | decide
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
@@ -123,6 +125,8 @@ public final class VillageDebugCommand {
 
     private static final SimpleCommandExceptionType CHUNKS_NOT_LOADED = new SimpleCommandExceptionType(
             Component.literal("Analyse impossible : les chunks autour de la colonie ne sont pas chargés."));
+    private static final SimpleCommandExceptionType NOT_AUTONOMOUS = new SimpleCommandExceptionType(
+            Component.literal("Ce village n'est pas autonome : c'est une colonie de joueur (voir « autonomous true »)."));
     private static final SimpleCommandExceptionType POPULATION_OF_COLONY = new SimpleCommandExceptionType(
             Component.literal("La population d'une vraie colonie vient de MineColonies : seule celle d'un village de test se règle."));
     private static final DynamicCommandExceptionType CONTRACT_REFUSED = new DynamicCommandExceptionType(
@@ -262,6 +266,11 @@ public final class VillageDebugCommand {
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                         Arrays.stream(Specialty.values()).map(Specialty::name), builder))
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setSpecialty))))
+                .then(Commands.literal("autonomous")
+                        .then(Commands.argument("autonomous", BoolArgumentType.bool())
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::setAutonomous))))
+                .then(Commands.literal("decide")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::decideNow)))
                 .then(Commands.literal("needs")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
                 .then(Commands.literal("population")
@@ -373,6 +382,8 @@ public final class VillageDebugCommand {
         long today = today(context);
         lines.add("Date : " + describeDate(today));
         lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
+        lines.add("Direction : " + (economy.isAutonomous() ? "autonome (le gouverneur décide)" : "colonie de joueur (bras droit)")
+                + (economy.getLastDecision().isEmpty() ? "" : " ; dernière décision : " + economy.getLastDecision()));
         if (!economy.getCitizenBirthDays().isEmpty()) {
             Map<AgeGroup, Integer> groups = new EnumMap<>(AgeGroup.class);
             int adultAge = Config.ADULT_AGE.getAsInt();
@@ -619,6 +630,31 @@ public final class VillageDebugCommand {
         return reply(context, "Nouveau gouverneur : " + describeGovernor(context, economy.getGovernor()));
     }
 
+    // --- Governors' decisions (phase 3, step 8b) ---
+
+    private static int setAutonomous(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        boolean autonomous = BoolArgumentType.getBool(context, "autonomous");
+        economy.setAutonomous(autonomous);
+        return reply(context, economy.getName() + (autonomous
+                ? " est maintenant autonome : son gouverneur décide chaque jour."
+                : " est maintenant une colonie de joueur : son bras droit conseille, le joueur décide."));
+    }
+
+    private static int decideNow(CommandContext<CommandSourceStack> context, VillageEconomy economy)
+            throws CommandSyntaxException {
+        if (!economy.isAutonomous()) {
+            throw NOT_AUTONOMOUS.create();
+        }
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        GovernorDecisions.Decision decision = GovernorDecisions.decide(data, economy);
+        if (decision.proposal() == null) {
+            return reply(context, "Le gouverneur de " + economy.getName() + " n'a rien à proposer aujourd'hui"
+                    + " (aucun manque qu'un voisin peut combler, aucun surplus qu'un voisin demande).");
+        }
+        return reply(context, "Proposition : " + GovernorDecisions.describe(data, decision.proposal()) + " -> "
+                + decision.answer().label() + (decision.contract() != null ? " (contrat n°" + decision.contract().id() + ")" : ""));
+    }
+
     // --- Needs (phase 3, step 8a) ---
 
     private static int showNeeds(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
@@ -627,7 +663,9 @@ public final class VillageDebugCommand {
         lines.add("=== Besoins de " + economy.getName() + " (" + economy.getPopulation() + " habitants) ===");
         for (NeedsRules.Need need : NeedsRules.needs(data, economy)) {
             lines.add("  - " + need.category().key() + " : visé " + need.target() + ", stock " + need.stock()
-                    + (need.deficit() > 0 ? ", MANQUE " + need.deficit() : "") + ", surplus " + need.surplus());
+                    + (need.deficit() > 0 ? ", MANQUE " + need.deficit() : "")
+                    + (need.incoming() > 0 ? ", à recevoir par contrat " + need.incoming() : "")
+                    + ", surplus " + need.surplus());
         }
         Map<ResourceLocation, Long> surpluses = NeedsRules.surpluses(data, economy);
         lines.add("Surplus vendables : " + (surpluses.isEmpty() ? "aucun" : ""));

@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import fr.terresliees.governor.Governor;
 import fr.terresliees.population.Wellbeing;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -72,6 +73,12 @@ public class VillageEconomy {
     private boolean neighborsDiscovered;
     /** Reputation of each player with this village, -100 to +100 (phase 3, step 6). */
     private final Map<UUID, Integer> playerReputations = new LinkedHashMap<>();
+    /** True for a village run by its governor; false for a player's colony, run by the player (phase 3, step 8). */
+    private boolean autonomous;
+    /** Center of the colony, for distances (phase 3, step 8b); null for test villages. */
+    private BlockPos center;
+    /** What the governor (or right hand) decided last, for the debug command (phase 3, step 8). */
+    private String lastDecision = "";
     /** Inhabitants (phase 3, step 8a): the colony's citizens, or set by command for a test village. */
     private int population;
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
@@ -426,6 +433,39 @@ public class VillageEconomy {
         }
     }
 
+    // --- Autonomy and decisions (phase 3, step 8) ---
+
+    public boolean isAutonomous() {
+        return autonomous;
+    }
+
+    public void setAutonomous(boolean autonomous) {
+        if (autonomous != this.autonomous) {
+            this.autonomous = autonomous;
+            onChange.run();
+        }
+    }
+
+    public BlockPos getCenter() {
+        return center;
+    }
+
+    public void setCenter(BlockPos center) {
+        if (!java.util.Objects.equals(center, this.center)) {
+            this.center = center;
+            onChange.run();
+        }
+    }
+
+    public String getLastDecision() {
+        return lastDecision;
+    }
+
+    public void setLastDecision(String lastDecision) {
+        this.lastDecision = lastDecision == null ? "" : lastDecision;
+        onChange.run();
+    }
+
     // --- Population (phase 3, step 8a) ---
 
     public int getPopulation() {
@@ -725,6 +765,11 @@ public class VillageEconomy {
         tag.put("relations", relationList);
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
         tag.putInt("population", population);
+        tag.putBoolean("autonomous", autonomous);
+        if (center != null) {
+            tag.putLong("center", center.asLong());
+        }
+        tag.putString("lastDecision", lastDecision);
         ListTag reputationList = new ListTag();
         playerReputations.forEach((player, value) -> {
             CompoundTag entry = new CompoundTag();
@@ -816,6 +861,12 @@ public class VillageEconomy {
         }
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
         economy.population = tag.getInt("population");
+        // Saved before step 8: test villages are autonomous, colonies belong to players.
+        economy.autonomous = tag.contains("autonomous") ? tag.getBoolean("autonomous") : economy.getId().isTest();
+        if (tag.contains("center")) {
+            economy.center = BlockPos.of(tag.getLong("center"));
+        }
+        economy.lastDecision = tag.getString("lastDecision");
         for (Tag element : tag.getList("playerReputations", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;
             economy.playerReputations.put(entry.getUUID("player"), entry.getInt("value"));

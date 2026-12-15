@@ -82,6 +82,7 @@ public class EconomyData extends SavedData {
                 .orElse(0);
         VillageEconomy economy = getOrCreate(new VillageId(dimension, lowestId - 1));
         economy.setNaturalResources(Map.of()); // nothing to analyse: no land of its own
+        economy.setAutonomous(true); // run by its governor (phase 3, step 8)
         if (name != null && !name.isBlank()) {
             economy.setName(name);
         }

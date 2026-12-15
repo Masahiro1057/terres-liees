@@ -1,7 +1,9 @@
 package fr.terresliees.governor;
 
 import fr.terresliees.Config;
+import fr.terresliees.contract.Contract;
 import fr.terresliees.contract.ContractRules;
+import fr.terresliees.contract.ContractType;
 import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.VillageEconomy;
 import net.minecraft.core.Holder;
@@ -42,8 +44,12 @@ public final class NeedsRules {
         }
     }
 
-    /** The state of one need of a village. */
-    public record Need(NeedCategory category, long target, long stock, long deficit, long surplus) {
+    /**
+     * The state of one need of a village. incoming: what its current contracts still have to deliver to it; toBuy:
+     * the deficit those deliveries do not cover, what governors still look for (step 8b).
+     */
+    public record Need(NeedCategory category, long target, long stock, long deficit, long surplus, long incoming,
+                       long toBuy) {
     }
 
     private NeedsRules() {
@@ -111,7 +117,8 @@ public final class NeedsRules {
             long stock = stockOf(village, category);
             long deficit = Math.max(0, target - stock);
             long surplus = Math.max(0, stock - reservedOf(data, village, category) - target - reserve(village, target));
-            result.add(new Need(category, target, stock, deficit, surplus));
+            long incoming = incomingOf(data, village, category);
+            result.add(new Need(category, target, stock, deficit, surplus, incoming, Math.max(0, deficit - incoming)));
         }
         return result;
     }
@@ -134,6 +141,37 @@ public final class NeedsRules {
             free -= reserve(village, stock);
         }
         return Math.max(0, free);
+    }
+
+    /**
+     * Largest part of a deficit not covered by current contracts, among the needs the resource belongs to (0 if it
+     * meets no need, or nothing is left to buy).
+     */
+    public static long deficitFor(EconomyData data, VillageEconomy village, ResourceLocation resource) {
+        long deficit = 0;
+        for (Need need : needs(data, village)) {
+            if (need.category().matches(resource)) {
+                deficit = Math.max(deficit, need.toBuy());
+            }
+        }
+        return deficit;
+    }
+
+    /** Units of the category the village's current contracts still have to deliver to it. */
+    private static long incomingOf(EconomyData data, VillageEconomy village, NeedCategory category) {
+        long incoming = 0;
+        for (Contract contract : data.getContracts()) {
+            long remainingDays = contract.durationDays() - contract.daysDone();
+            if (contract.buyer().equals(village.getId()) && category.matches(contract.resource())) {
+                incoming += contract.type() == ContractType.DIRECT ? contract.amount() - contract.delivered()
+                        : contract.amount() * remainingDays;
+            }
+            if (contract.isMutual() && contract.seller().equals(village.getId())
+                    && category.matches(contract.counterResource())) {
+                incoming += contract.counterAmount() * remainingDays;
+            }
+        }
+        return incoming;
     }
 
     /** Every resource the village can spare, with the amount. */

@@ -631,6 +631,58 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Governors' decisions (phase 3, step 8b) ---
+
+    static {
+        BUILDER.comment("Daily decisions of the governors of autonomous villages: scores, not a real AI.").push("decisions");
+    }
+
+    public static final ModConfigSpec.IntValue DECISION_WEIGHT_PRICE = BUILDER
+            .comment("Weight of the price in a partner's score (100 x base value / the partner's export price - 100).",
+                    "Doubled for an opportunist governor.")
+            .defineInRange("weightPrice", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue DECISION_WEIGHT_RELATION = BUILDER
+            .comment("Weight of the relation gauge (-100..100) in a partner's score. Doubled for a loyal governor.")
+            .defineInRange("weightRelation", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue DECISION_WEIGHT_DISTANCE = BUILDER
+            .comment("Points lost per 100 blocks between the two villages.")
+            .defineInRange("weightDistance", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue DECISION_SPECIALTY_BONUS = BUILDER
+            .comment("Bonus for a partner whose land offers the resource (one of its natural resources).")
+            .defineInRange("specialtyBonus", 20, 0, 1000);
+
+    public static final ModConfigSpec.IntValue DECISION_LOYAL_PARTNER_BONUS = BUILDER
+            .comment("Bonus a loyal governor gives to a village it already has a contract with.")
+            .defineInRange("loyalPartnerBonus", 30, 0, 1000);
+
+    public static final ModConfigSpec.IntValue DECISION_CAUTIOUS_ALLY_BONUS = BUILDER
+            .comment("Bonus a cautious governor gives to an ally (it refuses partners with a negative relation).")
+            .defineInRange("cautiousAllyBonus", 50, 0, 1000);
+
+    public static final ModConfigSpec.IntValue DECISION_SMALL_DEFICIT = BUILDER
+            .comment("A deficit of this many units or less is bought with a direct order rather than a continuous contract.")
+            .defineInRange("smallDeficit", 16, 0, 1_000_000);
+
+    public static final ModConfigSpec.IntValue DECISION_CONTRACT_DAYS_MIN = BUILDER
+            .comment("Shortest continuous contract a governor proposes (prudence 100).")
+            .defineInRange("contractDaysMin", 5, 1, 10000);
+
+    public static final ModConfigSpec.IntValue DECISION_CONTRACT_DAYS_MAX = BUILDER
+            .comment("Longest continuous contract a governor proposes (prudence 0).")
+            .defineInRange("contractDaysMax", 20, 1, 10000);
+
+    public static final ModConfigSpec.IntValue DECISION_CAUTIOUS_NEUTRAL_PERCENT = BUILDER
+            .comment("With a partner that is not an ally, a cautious governor signs the shortest contracts, for this",
+                    "percentage of the amount.")
+            .defineInRange("cautiousNeutralPercent", 50, 1, 100);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

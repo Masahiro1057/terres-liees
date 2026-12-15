@@ -1,0 +1,441 @@
+package fr.terresliees.governor;
+
+import com.mojang.logging.LogUtils;
+import fr.terresliees.Config;
+import fr.terresliees.contract.Contract;
+import fr.terresliees.contract.ContractRules;
+import fr.terresliees.diplomacy.RelationRules;
+import fr.terresliees.diplomacy.RelationState;
+import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.PriceRules;
+import fr.terresliees.economy.ValueRules;
+import fr.terresliees.economy.VillageEconomy;
+import fr.terresliees.economy.VillageId;
+import net.minecraft.resources.ResourceLocation;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Daily decisions of the governors of autonomous villages (phase 3, step 8b): scores, not a real AI. Each day each
+ * autonomous village makes at most one proposal:
+ * <ol>
+ *   <li>its needs in order: food first for the well-being priority, the largest deficit first otherwise; a wealth
+ *       governor first tries to sell one of its surpluses to a village that needs it;</li>
+ *   <li>the best partner among the villages it knows (no embargo, conflict or tension; a cautious governor also
+ *       refuses negative relations), by score: price, relation, distance, land that offers the resource, and the
+ *       personality (opportunist: price x2; loyal: relation x2 and a bonus for current partners; cautious: a bonus
+ *       for allies);</li>
+ *   <li>the kind of contract: a mutual exchange when the needs cross (each has in surplus what the other lacks), a
+ *       direct order for a small deficit or when there is no free merchant place, a continuous contract
+ *       otherwise. Contracts last from contractDaysMax (prudence 0) to contractDaysMin (prudence 100); when a
+ *       cautious governor is part of it and the villages are not allies, the shortest duration and
+ *       cautiousNeutralPercent of the amount. When a trading post has at least 2 merchant places, governors leave 1
+ *       free for the player;</li>
+ *   <li>the price: the giver's domestic price plus its ambition's share of the gap to its export price;</li>
+ *   <li>the partner answers with its own rules ({@link #answer}) and, if it agrees, the contract is signed through
+ *       {@link ContractRules}.</li>
+ * </ol>
+ * Only autonomous partners answer here; offers to a player's colony go to its right hand (step 8c).
+ */
+public final class GovernorDecisions {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    /** The partner's answer. */
+    public enum Answer {
+        ACCEPTED("acceptée"),
+        RELATION("refusée : relation trop mauvaise"),
+        PRICE("refusée : prix trop bas"),
+        NO_SURPLUS("refusée : pas assez de surplus"),
+        NO_NEED("refusée : plus de besoin"),
+        NO_MONEY("refusée : trésor insuffisant"),
+        NO_PLACE("refusée : pas de place de marchand"),
+        GONE("refusée : partenaire introuvable");
+
+        private final String label;
+
+        Answer(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    /** What a governor did today: its proposal (null: nothing to propose) and the partner's answer. */
+    public record Decision(Proposal proposal, Answer answer, Contract contract) {
+    }
+
+    private GovernorDecisions() {
+    }
+
+    /** Runs the decisions of every autonomous village, once per calendar day. */
+    public static void runDay(EconomyData data) {
+        for (VillageEconomy village : new ArrayList<>(data.getAll())) {
+            if (village.isAutonomous()) {
+                decide(data, village);
+            }
+        }
+    }
+
+    /** The governor's decision of the day: proposes the best contract to an autonomous partner, which answers. */
+    public static Decision decide(EconomyData data, VillageEconomy village) {
+        Proposal proposal = bestProposal(data, village, false);
+        if (proposal == null) {
+            return new Decision(null, null, null);
+        }
+        VillageEconomy partner = data.get(proposal.responder()).orElse(null);
+        Answer answer = partner == null ? Answer.GONE : answer(data, partner, proposal);
+        Contract contract = null;
+        if (answer == Answer.ACCEPTED) {
+            contract = sign(data, proposal);
+            if (contract == null && proposal.kind() != Proposal.Kind.DIRECT) {
+                answer = Answer.NO_PLACE;
+            }
+        }
+        String text = describe(data, proposal) + " (" + answer.label() + ")";
+        village.setLastDecision(text);
+        if (partner != null) {
+            partner.setLastDecision("reçu de " + village.getName() + " : " + text);
+        }
+        LOGGER.info("Governor of {}: {}", village.getName(), text);
+        return new Decision(proposal, answer, contract);
+    }
+
+    public static String describe(EconomyData data, Proposal proposal) {
+        return proposal.describe(name(data, proposal.seller()), name(data, proposal.buyer()));
+    }
+
+    private static String name(EconomyData data, VillageId id) {
+        return data.get(id).map(VillageEconomy::getName).orElse(String.valueOf(id.colonyId()));
+    }
+
+    // --- Planning ---
+
+    /**
+     * The best proposal the village's governor can make today, or null. includePlayers: whether a player's colony
+     * (not autonomous) may be the partner (step 8c: offers to the player).
+     */
+    public static Proposal bestProposal(EconomyData data, VillageEconomy village, boolean includePlayers) {
+        Governor governor = village.getGovernor();
+        if (governor == null) {
+            return null;
+        }
+        if (governor.priority() == Priority.WEALTH) {
+            Proposal sale = bestSale(data, village, includePlayers);
+            return sale != null ? sale : bestPurchase(data, village, includePlayers);
+        }
+        Proposal purchase = bestPurchase(data, village, includePlayers);
+        return purchase != null ? purchase : bestSale(data, village, includePlayers);
+    }
+
+    /** Buys for the first need in priority order that some partner can serve. */
+    private static Proposal bestPurchase(EconomyData data, VillageEconomy buyer, boolean includePlayers) {
+        List<NeedsRules.Need> needs = new ArrayList<>(NeedsRules.needs(data, buyer));
+        needs.removeIf(need -> need.toBuy() <= 0);
+        needs.sort(Comparator.comparingLong(NeedsRules.Need::toBuy).reversed());
+        if (buyer.getGovernor().priority() == Priority.WELLBEING) {
+            List<NeedsRules.NeedCategory> categories = NeedsRules.categories();
+            NeedsRules.NeedCategory food = categories.isEmpty() ? null : categories.get(0);
+            needs.sort(Comparator.comparing(need -> !need.category().equals(food))); // stable: food first
+        }
+        for (NeedsRules.Need need : needs) {
+            VillageEconomy bestSeller = null;
+            ResourceLocation bestResource = null;
+            long bestScore = Long.MIN_VALUE;
+            for (VillageEconomy seller : partners(data, buyer, includePlayers)) {
+                ResourceLocation resource = largestSurplusIn(data, seller, need.category());
+                if (resource == null) {
+                    continue;
+                }
+                long score = score(data, buyer, seller, resource, true);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSeller = seller;
+                    bestResource = resource;
+                }
+            }
+            if (bestSeller != null) {
+                Proposal proposal = plan(data, buyer, bestSeller, buyer, bestResource, need.toBuy());
+                if (proposal != null) {
+                    return proposal;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Sells one of its surpluses to the partner that needs it most (a wealth governor's first choice). */
+    private static Proposal bestSale(EconomyData data, VillageEconomy seller, boolean includePlayers) {
+        VillageEconomy bestBuyer = null;
+        ResourceLocation bestResource = null;
+        long bestDeficit = 0;
+        long bestScore = Long.MIN_VALUE;
+        for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, seller).entrySet()) {
+            for (VillageEconomy buyer : partners(data, seller, includePlayers)) {
+                long deficit = NeedsRules.deficitFor(data, buyer, surplus.getKey());
+                if (deficit <= 0) {
+                    continue;
+                }
+                long score = score(data, seller, buyer, surplus.getKey(), false);
+                if (score > bestScore || (score == bestScore && deficit > bestDeficit)) {
+                    bestScore = score;
+                    bestBuyer = buyer;
+                    bestResource = surplus.getKey();
+                    bestDeficit = deficit;
+                }
+            }
+        }
+        return bestBuyer == null ? null : plan(data, seller, seller, bestBuyer, bestResource, bestDeficit);
+    }
+
+    /** Known villages the village would deal with: no blocked trade, no tension, nothing negative if cautious. */
+    private static List<VillageEconomy> partners(EconomyData data, VillageEconomy village, boolean includePlayers) {
+        List<VillageEconomy> result = new ArrayList<>();
+        for (VillageId id : village.getRelations().keySet()) {
+            VillageEconomy other = data.get(id).orElse(null);
+            if (other == null || (!other.isAutonomous() && !includePlayers) || !relationAllows(village, other)
+                    || !relationAllows(other, village)) {
+                continue;
+            }
+            result.add(other);
+        }
+        return result;
+    }
+
+    /** The village's governor would deal with the other: not tense or worse, not negative for a cautious one. */
+    static boolean relationAllows(VillageEconomy village, VillageEconomy other) {
+        RelationState state = RelationRules.state(village, other);
+        if (state == RelationState.TENSE || state.blocksTrade()) {
+            return false;
+        }
+        return !isCautious(village) || village.getRelation(other.getId()) >= 0;
+    }
+
+    private static ResourceLocation largestSurplusIn(EconomyData data, VillageEconomy village, NeedsRules.NeedCategory category) {
+        ResourceLocation best = null;
+        long bestSurplus = 0;
+        for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, village).entrySet()) {
+            if (category.matches(surplus.getKey()) && surplus.getValue() > bestSurplus) {
+                best = surplus.getKey();
+                bestSurplus = surplus.getValue();
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The village's score for dealing with the partner about the resource. buying: the price term (the partner's
+     * export price against the base value) only counts when the village buys.
+     */
+    static long score(EconomyData data, VillageEconomy village, VillageEconomy partner, ResourceLocation resource,
+                      boolean buying) {
+        Personality personality = village.getGovernor() == null ? Personality.LOYAL
+                : GovernorRules.personality(village.getGovernor());
+        long score = 0;
+        if (buying) {
+            long price = Math.max(1, PriceRules.exportPrice(partner, resource));
+            long priceTerm = 100 * ValueRules.baseValue(resource) / price - 100;
+            score += priceTerm * Config.DECISION_WEIGHT_PRICE.getAsInt() * (personality == Personality.OPPORTUNIST ? 2 : 1);
+            if (partner.getNaturalResources().containsKey(resource)) {
+                score += Config.DECISION_SPECIALTY_BONUS.getAsInt();
+            }
+        }
+        score += (long) village.getRelation(partner.getId()) * Config.DECISION_WEIGHT_RELATION.getAsInt()
+                * (personality == Personality.LOYAL ? 2 : 1);
+        score -= distance(village, partner) * Config.DECISION_WEIGHT_DISTANCE.getAsInt() / 100;
+        if (personality == Personality.LOYAL && haveContract(data, village.getId(), partner.getId())) {
+            score += Config.DECISION_LOYAL_PARTNER_BONUS.getAsInt();
+        }
+        if (personality == Personality.CAUTIOUS && RelationRules.state(village, partner) == RelationState.ALLY) {
+            score += Config.DECISION_CAUTIOUS_ALLY_BONUS.getAsInt();
+        }
+        return score;
+    }
+
+    /** Blocks between the two colonies' centers; 0 if either has none (test villages). */
+    static long distance(VillageEconomy a, VillageEconomy b) {
+        if (a.getCenter() == null || b.getCenter() == null) {
+            return 0;
+        }
+        return (long) Math.sqrt(a.getCenter().distSqr(b.getCenter()));
+    }
+
+    private static boolean haveContract(EconomyData data, VillageId a, VillageId b) {
+        for (Contract contract : data.getContracts()) {
+            if (contract.involves(a) && contract.involves(b)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Builds the proposal for the seller to give the buyer the resource, for a deficit of the buyer: exchange if the
+     * needs cross, direct order if the deficit is small or there is no merchant place, continuous contract otherwise.
+     */
+    static Proposal plan(EconomyData data, VillageEconomy initiator, VillageEconomy seller, VillageEconomy buyer,
+                         ResourceLocation resource, long deficit) {
+        long wanted = Math.min(deficit, NeedsRules.surplus(data, seller, resource));
+        if (wanted <= 0) {
+            return null;
+        }
+        long price = negotiatedPrice(seller, resource);
+        boolean cautiousNeutral = (isCautious(seller) || isCautious(buyer))
+                && RelationRules.state(seller, buyer) != RelationState.ALLY;
+        int days = cautiousNeutral ? Config.DECISION_CONTRACT_DAYS_MIN.getAsInt() : contractDays(initiator);
+
+        // Crossed needs: the buyer has in surplus something the seller lacks.
+        if (hasFreeAiPlace(data, seller) && hasFreeAiPlace(data, buyer)) {
+            ResourceLocation counter = null;
+            long counterWanted = 0;
+            for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, buyer).entrySet()) {
+                long sellerDeficit = NeedsRules.deficitFor(data, seller, surplus.getKey());
+                long amount = Math.min(sellerDeficit, surplus.getValue());
+                if (amount > counterWanted) {
+                    counter = surplus.getKey();
+                    counterWanted = amount;
+                }
+            }
+            if (counter != null) {
+                return new Proposal(Proposal.Kind.EXCHANGE, initiator.getId(), seller.getId(), buyer.getId(), resource,
+                        perDay(wanted, days, cautiousNeutral), price, counter, perDay(counterWanted, days, cautiousNeutral),
+                        negotiatedPrice(buyer, counter), days);
+            }
+        }
+        if (wanted <= Config.DECISION_SMALL_DEFICIT.getAsInt() || !hasFreeAiPlace(data, buyer)) {
+            long affordable = price == 0 ? wanted : Math.min(wanted, buyer.getTreasury() / price);
+            if (affordable <= 0) {
+                return null;
+            }
+            return new Proposal(Proposal.Kind.DIRECT, initiator.getId(), seller.getId(), buyer.getId(), resource,
+                    affordable, price, null, 0, 0, 0);
+        }
+        long perDay = perDay(wanted, days, cautiousNeutral);
+        if (price > 0) {
+            perDay = Math.min(perDay, buyer.getTreasury() / price); // the buyer must be able to pay a day
+        }
+        if (perDay <= 0) {
+            return null;
+        }
+        return new Proposal(Proposal.Kind.CONTINUOUS, initiator.getId(), seller.getId(), buyer.getId(), resource,
+                perDay, price, null, 0, 0, days);
+    }
+
+    private static long perDay(long total, int days, boolean cautiousNeutral) {
+        long amount = Math.max(1, (total + days - 1) / days); // rounded up: the contract covers the whole need
+        if (cautiousNeutral) {
+            amount = Math.max(1, amount * Config.DECISION_CAUTIOUS_NEUTRAL_PERCENT.getAsInt() / 100);
+        }
+        return amount;
+    }
+
+    /** From contractDaysMax at prudence 0 to contractDaysMin at prudence 100. */
+    static int contractDays(VillageEconomy village) {
+        int min = Config.DECISION_CONTRACT_DAYS_MIN.getAsInt();
+        int max = Math.max(min, Config.DECISION_CONTRACT_DAYS_MAX.getAsInt());
+        int prudence = village.getGovernor() == null ? 50 : village.getGovernor().prudence();
+        return max - (max - min) * prudence / 100;
+    }
+
+    /** The giver's domestic price plus its ambition's share of the gap to its export price. */
+    static long negotiatedPrice(VillageEconomy giver, ResourceLocation resource) {
+        long domestic = PriceRules.domesticPrice(giver, resource);
+        long export = PriceRules.exportPrice(giver, resource);
+        int ambition = giver.getGovernor() == null ? 50 : giver.getGovernor().ambition();
+        return domestic + (export - domestic) * ambition / 100;
+    }
+
+    /**
+     * A free merchant place for a governor's contract: when the trading post has at least 2 places, one stays free
+     * for the player.
+     */
+    static boolean hasFreeAiPlace(EconomyData data, VillageEconomy village) {
+        if (!ContractRules.hasFreePlace(data, village)) {
+            return false;
+        }
+        if (!Config.CONTRACT_REQUIRE_MERCHANT_SLOT.getAsBoolean() || village.getId().isTest()) {
+            return true;
+        }
+        int capacity = village.getMerchantCapacity();
+        int allowed = capacity >= 2 ? capacity - 1 : capacity;
+        return ContractRules.placesUsed(data, village.getId()) < allowed;
+    }
+
+    private static boolean isCautious(VillageEconomy village) {
+        return village.getGovernor() != null && GovernorRules.personality(village.getGovernor()) == Personality.CAUTIOUS;
+    }
+
+    // --- Answer and signing ---
+
+    /** The responder's answer to a proposal, with its own rules. */
+    public static Answer answer(EconomyData data, VillageEconomy responder, Proposal proposal) {
+        VillageEconomy initiator = data.get(proposal.initiator()).orElse(null);
+        if (initiator == null) {
+            return Answer.GONE;
+        }
+        if (!relationAllows(responder, initiator)) {
+            return Answer.RELATION;
+        }
+        boolean sells = responder.getId().equals(proposal.seller());
+        boolean continuous = proposal.kind() != Proposal.Kind.DIRECT;
+        if (continuous && !hasFreeAiPlace(data, responder)) {
+            return Answer.NO_PLACE;
+        }
+        if (sells) {
+            if (proposal.unitPrice() < PriceRules.domesticPrice(responder, proposal.resource())) {
+                return Answer.PRICE;
+            }
+            if (NeedsRules.surplus(data, responder, proposal.resource()) < proposal.amount()) {
+                return Answer.NO_SURPLUS;
+            }
+            if (proposal.kind() == Proposal.Kind.EXCHANGE
+                    && NeedsRules.deficitFor(data, responder, proposal.counterResource()) <= 0) {
+                return Answer.NO_NEED;
+            }
+            return Answer.ACCEPTED;
+        }
+        if (NeedsRules.deficitFor(data, responder, proposal.resource()) <= 0) {
+            return Answer.NO_NEED;
+        }
+        if (proposal.kind() == Proposal.Kind.EXCHANGE) {
+            if (proposal.counterPrice() < PriceRules.domesticPrice(responder, proposal.counterResource())) {
+                return Answer.PRICE;
+            }
+            if (NeedsRules.surplus(data, responder, proposal.counterResource()) < proposal.counterAmount()) {
+                return Answer.NO_SURPLUS;
+            }
+            return Answer.ACCEPTED;
+        }
+        if (proposal.unitPrice() > PriceRules.exportPrice(initiator, proposal.resource())) {
+            return Answer.PRICE;
+        }
+        if (responder.getTreasury() / Math.max(1, proposal.unitPrice()) < proposal.amount()) {
+            return Answer.NO_MONEY;
+        }
+        return Answer.ACCEPTED;
+    }
+
+    /** Signs the proposal through ContractRules; null if it could not be signed (or a direct order ended at once). */
+    public static Contract sign(EconomyData data, Proposal proposal) {
+        VillageEconomy seller = data.get(proposal.seller()).orElse(null);
+        VillageEconomy buyer = data.get(proposal.buyer()).orElse(null);
+        if (seller == null || buyer == null) {
+            return null;
+        }
+        ContractRules.SignResult result = switch (proposal.kind()) {
+            case CONTINUOUS -> ContractRules.signContinuous(data, seller, buyer, proposal.resource(), proposal.amount(),
+                    proposal.unitPrice(), proposal.days());
+            case EXCHANGE -> ContractRules.signExchange(data, seller, proposal.resource(), proposal.amount(),
+                    proposal.unitPrice(), buyer, proposal.counterResource(), proposal.counterAmount(),
+                    proposal.counterPrice(), proposal.days());
+            case DIRECT -> ContractRules.placeOrder(data, seller, buyer, proposal.resource(), proposal.amount(),
+                    proposal.unitPrice());
+        };
+        return result.status() == ContractRules.SignStatus.OK ? result.contract() : null;
+    }
+}

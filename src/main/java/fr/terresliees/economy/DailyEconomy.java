@@ -101,6 +101,7 @@ public final class DailyEconomy {
                 }
             }
             ContractRules.runDay(data, today); // supply contracts (phase 3, step 7)
+            fr.terresliees.governor.GovernorDecisions.runDay(data); // new contracts start tomorrow (step 8b)
             for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
                 if (colony.getWorld() == null) {
                     continue;

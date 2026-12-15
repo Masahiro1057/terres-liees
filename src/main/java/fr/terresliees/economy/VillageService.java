@@ -92,6 +92,7 @@ public final class VillageService {
         }
         updateLevel(colony, economy);
         economy.setPopulation(colony.getCitizenManager().getCitizens().size()); // phase 3, step 8a
+        economy.setCenter(colony.getCenter()); // distances for governors' decisions (step 8b)
         if (!economy.areNeighborsDiscovered()) {
             discoverNeighbors(level, colony, economy);
         }
