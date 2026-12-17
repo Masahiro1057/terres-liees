@@ -1,5 +1,11 @@
 package fr.terresliees.construction;
 
+import net.minecraft.world.item.Item;
+import net.minecraft.core.component.DataComponentPatch;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.Locale;
+import java.util.HashMap;
 import com.minecolonies.core.colony.buildings.utils.BuilderBucket;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.IItemHandlerCapProvider;
@@ -161,6 +167,7 @@ public final class ConstructionService {
             sites++;
             BuilderBucket bucket = builder.getRequiredResources();
             trace.add("  paquet de matériaux en cours : " + (bucket == null ? "aucun" : bucket.getResourceMap()));
+            Map<ResourceLocation, Long> requestMissing = new LinkedHashMap<>();
             for (ICitizenData worker : builder.getAllAssignedCitizen()) {
                 IItemHandler workerInventory = worker.getInventory();
                 List<IRequest<?>> requests = new ArrayList<>(builder.getOpenRequests(worker.getId()));
@@ -182,7 +189,7 @@ public final class ConstructionService {
                                     && !concrete.getRequestedItems().get(0).isComponentsPatchEmpty()) {
                                 special.merge(item, (long) wanted, Long::sum); // made by the workshop (step 9d)
                             } else {
-                                missing.merge(item, (long) wanted, Long::sum);
+                                requestMissing.merge(item, (long) wanted, Long::sum);
                             }
                         }
                         trace.add("  - « " + label + " » x" + wanted + " (" + request.getState()
@@ -196,7 +203,7 @@ public final class ConstructionService {
                             + ", stock virtuel " + stock);
                     if (mode == SupplyMode.DRY_RUN) {
                         if (given < wanted) {
-                            missing.merge(item, wanted - given, Long::sum);
+                            requestMissing.merge(item, wanted - given, Long::sum);
                         }
                         continue;
                     }
@@ -229,7 +236,7 @@ public final class ConstructionService {
                         builder.markDirty();
                     }
                     if (put < wanted) {
-                        missing.merge(item, wanted - put, Long::sum);
+                        requestMissing.merge(item, wanted - put, Long::sum);
                     }
                     trace.add("    déposé " + put + ", recompté +" + recounted + " (cabane, ses étagères et le bâtisseur)"
                             + " ; requête marquée comme remplie : " + (put > 0 ? "oui" : "non"));
@@ -238,12 +245,112 @@ public final class ConstructionService {
                 int left = builder.getOpenRequests(worker.getId()).size();
                 trace.add("  requêtes ouvertes après : " + left);
             }
+            if (bucket != null) {
+                supplyBucket(builder, hutEntity, bucket, economy, mode, trace, delivered, missing, special, checked);
+            }
+            // what an open request lacks is also in the bucket, unless the bucket is already done: count it once
+            requestMissing.forEach((item, amount) -> {
+                if (!missing.containsKey(item) && !special.containsKey(item)) {
+                    missing.merge(item, amount, Long::sum);
+                }
+            });
         }
         trace.forEach(line -> TerresLiees.LOGGER.info("[supplybuilder] {}", line));
         if (!delivered.isEmpty()) {
             TerresLiees.LOGGER.info("Village {}: builders supplied from the stock: {}", economy.getName(), delivered);
         }
         return new SupplyReport(sites, delivered, missing, special, checked);
+    }
+
+    /** Bucket keys are the item's description id, "-", then the hash of its data components. */
+    private static final Pattern BUCKET_KEY = Pattern.compile("^(.*?)-(-?\\d+)$");
+    private static Map<String, ResourceLocation> itemsByDescription;
+
+    /**
+     * Puts into the hut, ahead of time, the whole current bucket of the builder (the materials of its next building
+     * stage, which MineColonies only requests one by one as it reaches them): for each plain item, what is not already
+     * in the hut, its racks or the builders' inventories, as far as the virtual stock holds it. The builder picks
+     * them up from its hut by itself. Items with special data (Domum Ornamentum…) are left to the workshop (step 9d).
+     */
+    private static void supplyBucket(AbstractBuildingStructureBuilder builder, AbstractTileEntityColonyBuilding hut,
+                                     BuilderBucket bucket, VillageEconomy economy, SupplyMode mode, List<String> trace,
+                                     Map<ResourceLocation, Long> delivered, Map<ResourceLocation, Long> missing,
+                                     Map<ResourceLocation, Long> special, Map<ResourceLocation, Long> checked) {
+        int plainHash = DataComponentPatch.EMPTY.hashCode();
+        Map<String, ResourceLocation> stockByKey = new HashMap<>();
+        for (ResourceLocation id : economy.getStocks().keySet()) {
+            stockByKey.put(new ItemStack(BuiltInRegistries.ITEM.get(id)).getDescriptionId() + "-" + plainHash, id);
+        }
+        trace.add("  préremplissage du paquet :");
+        for (Map.Entry<String, Integer> entry : new ArrayList<>(bucket.getResourceMap().entrySet())) {
+            String key = entry.getKey();
+            long needed = entry.getValue();
+            Matcher matcher = BUCKET_KEY.matcher(key);
+            boolean plain = !matcher.matches() || Integer.parseInt(matcher.group(2)) == plainHash;
+            ResourceLocation id = stockByKey.get(key);
+            if (id == null && matcher.matches()) {
+                id = itemForDescription(matcher.group(1)); // not in the stock (or used up): still count what is there
+            }
+            if (id == null || !plain) {
+                ResourceLocation report = id != null ? id : matcher.matches() ? nameFromDescription(matcher.group(1)) : null;
+                if (report != null) {
+                    (plain ? missing : special).merge(report, needed, Long::sum);
+                }
+                trace.add("    - " + (report == null ? key : report) + " x" + needed + " : "
+                        + (plain ? "objet inconnu" : "bloc spécial, laissé à l'atelier (9d)"));
+                continue;
+            }
+            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(id));
+            long present = countIn(builder.getItemHandlerCap(), stack);
+            for (ICitizenData worker : builder.getAllAssignedCitizen()) {
+                present += countIn(worker.getInventory(), stack);
+            }
+            long lacking = needed - present;
+            long stock = economy.getStock(id);
+            if (lacking <= 0) {
+                trace.add("    - " + id + " x" + needed + " : déjà sur place (" + present + ")");
+                continue;
+            }
+            long given = Math.min(lacking, stock);
+            trace.add("    - " + id + " x" + needed + " : sur place " + present + ", stock virtuel " + stock);
+            if (mode == SupplyMode.DRY_RUN || given <= 0) {
+                if (given < lacking) {
+                    missing.merge(id, lacking - given, Long::sum);
+                }
+                continue;
+            }
+            long before = countIn(builder.getItemHandlerCap(), stack);
+            long put = insertIntoHut(hut, stack, given, trace);
+            hut.setChanged();
+            if (put > 0) {
+                economy.removeStock(id, put);
+                delivered.merge(id, put, Long::sum);
+                checked.merge(id, countIn(builder.getItemHandlerCap(), stack) - before, Long::sum);
+                builder.markDirty();
+            }
+            if (put < lacking) {
+                missing.merge(id, lacking - put, Long::sum);
+            }
+        }
+    }
+
+    /** A readable id for a description id that names no plain item ("block.domum_ornamentum.x" -> domum_ornamentum:x). */
+    private static ResourceLocation nameFromDescription(String descriptionId) {
+        String[] parts = descriptionId.split("\\.", 3);
+        ResourceLocation id = parts.length == 3 ? ResourceLocation.tryBuild(parts[1], parts[2]) : null;
+        return id != null ? id : ResourceLocation.tryBuild("unknown", descriptionId.toLowerCase(Locale.ROOT));
+    }
+
+    /** The item whose description id is the given one (for the bucket's report), or null. */
+    private static ResourceLocation itemForDescription(String descriptionId) {
+        if (itemsByDescription == null) {
+            Map<String, ResourceLocation> map = new HashMap<>();
+            for (Item item : BuiltInRegistries.ITEM) {
+                map.putIfAbsent(new ItemStack(item).getDescriptionId(), BuiltInRegistries.ITEM.getKey(item));
+            }
+            itemsByDescription = map;
+        }
+        return itemsByDescription.get(descriptionId);
     }
 
     /**
