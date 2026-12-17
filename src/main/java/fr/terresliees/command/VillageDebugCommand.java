@@ -1,5 +1,6 @@
 package fr.terresliees.command;
 
+import fr.terresliees.construction.ConstructionService;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import fr.terresliees.economy.CraftingRules;
 import fr.terresliees.governor.Project;
@@ -93,7 +94,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
- *        | needs | population &lt;n&gt; [producers] (test villages) | project [clear] | autonomous &lt;true|false&gt; | decide
+ *        | needs | population &lt;n&gt; [producers] (test villages) | project [clear|start] | supplybuilder | autonomous &lt;true|false&gt; | decide
  *        | delegate &lt;true|false&gt; | advise | proposals | proposal &lt;n&gt; accept|refuse
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
@@ -306,7 +307,15 @@ public final class VillageDebugCommand {
                 .then(Commands.literal("project")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showProject))
                         .then(Commands.literal("clear")
-                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProject))))
+                                .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProject)))
+                        .then(Commands.literal("start")
+                                .executes(ctx -> startProject(ctx, resolver))))
+                .then(Commands.literal("supplybuilder")
+                        .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.HUT))
+                        .then(Commands.literal("diag")
+                                .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.DRY_RUN)))
+                        .then(Commands.literal("citizen")
+                                .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.CITIZEN))))
                 .then(Commands.literal("needs")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
                 .then(Commands.literal("population")
@@ -837,6 +846,60 @@ public final class VillageDebugCommand {
         return project == null ? "aucun" : "améliorer " + AutonomyRules.buildingName(project.buildingType())
                 + " (" + project.position().toShortString() + ") au niveau " + project.targetLevel()
                 + " pour " + project.need() + ", décidé le jour " + project.startDay();
+    }
+
+    private static int startProject(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        ConstructionService.StartResult result = ConstructionService.startProject(colony, economy);
+        return switch (result) {
+            case STARTED -> reply(context, "Chantier lancé : " + describeProject(economy.getProject())
+                    + ". Un bâtisseur libre va le prendre ; puis « supplybuilder » pour lui apporter les matériaux.");
+            case NOT_AUTONOMOUS -> reply(context, "Refusé : ce n'est pas un village autonome (on ne construit jamais à la place du joueur).");
+            case NO_PROJECT -> reply(context, "Aucun projet : voir « project », ou « decide » pour que le gouverneur en choisisse un.");
+            case BUILDING_GONE -> reply(context, "Le bâtiment du projet n'existe plus : « project clear ».");
+            case WRONG_LEVEL -> reply(context, "Le bâtiment n'est plus au niveau attendu : « project clear » puis « decide ».");
+            case ALREADY_ORDERED -> reply(context, "Ce bâtiment a déjà un chantier en cours.");
+        };
+    }
+
+    private static int supplyBuilder(CommandContext<CommandSourceStack> context, VillageResolver resolver,
+                                     ConstructionService.SupplyMode mode) throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        if (!economy.isAutonomous()) {
+            return reply(context, "Refusé : ce n'est pas un village autonome (on ne construit jamais à la place du joueur).");
+        }
+        List<String> trace = new ArrayList<>();
+        ConstructionService.SupplyReport report;
+        try {
+            report = ConstructionService.supplyBuilders(colony, economy, mode, trace);
+        } catch (RuntimeException e) {
+            TerresLiees.LOGGER.error("supplybuilder failed", e);
+            trace.add("ERREUR : " + e);
+            context.getSource().sendFailure(Component.literal(String.join("\n", trace)));
+            return 0;
+        }
+        List<String> lines = new ArrayList<>(trace);
+        lines.add("=== Approvisionnement des bâtisseurs de " + economy.getName() + " : " + report.sites() + " chantier(s)"
+                + (mode == ConstructionService.SupplyMode.DRY_RUN ? ", diagnostic seul (rien déposé)" : "") + " ===");
+        if (report.sites() == 0) {
+            lines.add("Aucun bâtisseur n'a de chantier en cours (il faut qu'il ait pris l'ordre et calculé ses matériaux).");
+        }
+        lines.add("Déposé dans la cabane : " + (report.delivered().isEmpty() ? "rien" : ""));
+        report.delivered().forEach((item, amount) -> lines.add("  - " + amount + " " + item
+                + " (recompté : +" + report.checked().getOrDefault(item, 0L) + ")"));
+        lines.add("Manque dans le stock virtuel : " + (report.missing().isEmpty() ? "rien" : ""));
+        report.missing().forEach((item, amount) -> lines.add("  - " + amount + " " + item));
+        if (!report.special().isEmpty()) {
+            lines.add("Blocs spéciaux (atelier, étape 9d) :");
+            report.special().forEach((item, amount) -> lines.add("  - " + amount + " " + item));
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return report.delivered().size();
     }
 
     private static int clearProject(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
