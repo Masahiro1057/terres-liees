@@ -801,6 +801,68 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Building sites of autonomous villages (phase 3, step 9c) ---
+
+    static {
+        BUILDER.comment("Building sites of autonomous villages: the governor's project is ordered in MineColonies and its",
+                "builder is supplied from the virtual stock. Only for autonomous villages, only while the colony is loaded.")
+                .push("construction");
+    }
+
+    public static final ModConfigSpec.IntValue CONSTRUCTION_CHECK_INTERVAL_TICKS = BUILDER
+            .comment("Ticks between two checks of a loaded autonomous colony (1200 = one minute).")
+            .defineInRange("checkIntervalTicks", 1200, 20, 72000);
+
+    public static final ModConfigSpec.BooleanValue CONSTRUCTION_START_PROJECTS = BUILDER
+            .comment("Order the governor's project (an upgrade) in MineColonies by itself.")
+            .define("startProjects", true);
+
+    public static final ModConfigSpec.BooleanValue CONSTRUCTION_ORDER_MISSING = BUILDER
+            .comment("Buy what the builder lacks and the stock and the workshop cannot give, by direct order from a",
+                    "neighbouring autonomous village that holds it. Otherwise the builder waits.")
+            .define("orderMissingMaterials", true);
+
+    public static final ModConfigSpec.IntValue CONSTRUCTION_FEED_BELOW_SATURATION = BUILDER
+            .comment("A working citizen whose MineColonies saturation (0-20) is below this gets food from the virtual",
+                    "stock in its workplace, if there is none it can eat there. 0: never.")
+            .defineInRange("feedBelowSaturation", 6, 0, 20);
+
+    public static final ModConfigSpec.IntValue CONSTRUCTION_FOOD_PER_DELIVERY = BUILDER
+            .comment("Units of food put into the workplace at a time. They count in the village's daily food consumption.")
+            .defineInRange("foodPerDelivery", 4, 1, 64);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Starter workshop (phase 3, step 9d) ---
+
+    static {
+        BUILDER.comment("Starter workshop of autonomous villages: makes the blocks their builder needs (vanilla recipes,",
+                "Domum Ornamentum blocks) from the virtual stock, with labour paid by the treasury into the villagers'",
+                "savings. Off once the colony has its own craftsmen.").push("workshop");
+    }
+
+    public static final ModConfigSpec.BooleanValue WORKSHOP_ENABLED = BUILDER
+            .define("enabled", true);
+
+    public static final ModConfigSpec.IntValue WORKSHOP_LABOR_PER_CRAFT = BUILDER
+            .comment("Money the treasury pays the villagers for each craft (one recipe made once).")
+            .defineInRange("laborPerCraft", 1, 0, 10000);
+
+    public static final ModConfigSpec.IntValue WORKSHOP_MAX_CRAFTS_PER_CHECK = BUILDER
+            .comment("Most crafts the workshop makes for one colony in one check.")
+            .defineInRange("maxCraftsPerCheck", 64, 1, 10000);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> WORKSHOP_CRAFTSMEN_BUILDINGS = BUILDER
+            .comment("MineColonies buildings that make building blocks: once the colony has one, the workshop stops.")
+            .defineListAllowEmpty("craftsmenBuildings", List.of("minecolonies:sawmill", "minecolonies:stonemason"),
+                    () -> "", obj -> obj instanceof String text && ResourceLocation.tryParse(text) != null);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

@@ -89,6 +89,8 @@ public class VillageEconomy {
     private Project project;
     /** Units each output made by craftsmen on the last calendar day; not saved. */
     private Map<ResourceLocation, Long> lastCrafted = Map.of();
+    /** Food put as real items into workplaces since the last consumption day (step 9c-2; not saved). */
+    private long physicalFood;
     /** Producing workers of the last economy day (phase 3, step 9a: tool wear). */
     private int producers;
     /** Thousandths of a unit of each consumption category not consumed yet (phase 3, step 9a). */
@@ -503,6 +505,18 @@ public class VillageEconomy {
     }
 
     // --- Crafting ---
+
+    /** Food just put as real items into a workplace (step 9c-2): it is part of the next day's food consumption. */
+    public void addPhysicalFood(long units) {
+        physicalFood = Math.addExact(physicalFood, Math.max(0, units));
+    }
+
+    /** Takes the food put into workplaces since the last call (the day's consumption counts it). */
+    public long takePhysicalFood() {
+        long units = physicalFood;
+        physicalFood = 0;
+        return units;
+    }
 
     public Map<ResourceLocation, Long> getLastCrafted() {
         return lastCrafted;

@@ -94,7 +94,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | level &lt;1-3&gt; | specialty &lt;name&gt;
  *        | relations | relation &lt;otherId&gt; set|add &lt;value&gt; | relation &lt;otherId&gt; forget
  *        | reputation &lt;player&gt; set &lt;value&gt;
- *        | needs | population &lt;n&gt; [producers] (test villages) | project [clear|start] | supplybuilder | autonomous &lt;true|false&gt; | decide
+ *        | needs | population &lt;n&gt; [producers] (test villages) | project [clear|start] | site | supplybuilder | autonomous &lt;true|false&gt; | decide
  *        | delegate &lt;true|false&gt; | advise | proposals | proposal &lt;n&gt; accept|refuse
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
@@ -310,6 +310,8 @@ public final class VillageDebugCommand {
                                 .executes(ctx -> run(ctx, resolver, VillageDebugCommand::clearProject)))
                         .then(Commands.literal("start")
                                 .executes(ctx -> startProject(ctx, resolver))))
+                .then(Commands.literal("site")
+                        .executes(ctx -> siteCheck(ctx, resolver)))
                 .then(Commands.literal("supplybuilder")
                         .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.HUT))
                         .then(Commands.literal("diag")
@@ -865,6 +867,30 @@ public final class VillageDebugCommand {
         };
     }
 
+    private static int siteCheck(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        if (!economy.isAutonomous()) {
+            return reply(context, "Refusé : ce n'est pas un village autonome (on ne construit jamais à la place du joueur).");
+        }
+        if (!(colony.getWorld() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return reply(context, "Monde de la colonie non chargé.");
+        }
+        List<String> events = fr.terresliees.construction.SiteService.check(level, colony, economy,
+                EconomyData.get(context.getSource().getServer()));
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Vérification du chantier de " + economy.getName() + " ===");
+        if (events.isEmpty()) {
+            lines.add("Rien à faire (pas de chantier, rien à livrer, personne n'a faim).");
+        }
+        events.forEach(line -> lines.add("  - " + line));
+        lines.add("Atelier : " + (fr.terresliees.construction.WorkshopRules.enabled(economy) ? "actif" : "arrêté (artisans présents ou désactivé)"));
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return events.size();
+    }
+
     private static int supplyBuilder(CommandContext<CommandSourceStack> context, VillageResolver resolver,
                                      ConstructionService.SupplyMode mode) throws CommandSyntaxException {
         Target target = resolver.resolve(context);
@@ -883,6 +909,7 @@ public final class VillageDebugCommand {
             context.getSource().sendFailure(Component.literal(String.join("\n", trace)));
             return 0;
         }
+        trace.forEach(line -> TerresLiees.LOGGER.info("[supplybuilder] {}", line));
         List<String> lines = new ArrayList<>(trace);
         lines.add("=== Approvisionnement des bâtisseurs de " + economy.getName() + " : " + report.sites() + " chantier(s)"
                 + (mode == ConstructionService.SupplyMode.DRY_RUN ? ", diagnostic seul (rien déposé)" : "") + " ===");

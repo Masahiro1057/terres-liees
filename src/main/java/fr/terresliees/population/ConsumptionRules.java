@@ -62,7 +62,9 @@ public final class ConsumptionRules {
             long heads = rate.perProducer() ? village.getProducers() : village.getPopulation();
             long milli = village.getConsumptionCarry(key) + heads * rate.milliPerHead();
             long due = milli / 1000;
-            long consumed = take(village, rate.category(), due);
+            // food already handed to hungry workers as real items (step 9c-2) was taken from this stock: it counts
+            long handed = first && !rate.perProducer() ? Math.min(due, village.takePhysicalFood()) : 0;
+            long consumed = handed + take(village, rate.category(), due - handed);
             long missing = due - consumed;
             village.recordConsumption(key, milli % 1000, missing);
             if (first && !rate.perProducer()) {

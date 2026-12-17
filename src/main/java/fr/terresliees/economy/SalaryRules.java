@@ -159,4 +159,26 @@ public final class SalaryRules {
         }
         return savings;
     }
+
+    /**
+     * Labour of the starter workshop (phase 3, step 9d): the treasury pays the amount into the workers' wallets,
+     * shared evenly (the first ones get the remainder). Money only moves, so treasury + wallets does not change.
+     * Nothing is paid without workers or if the treasury cannot pay it all.
+     *
+     * @return true if it was paid
+     */
+    public static boolean payWork(VillageEconomy village, long amount, List<Integer> workers) {
+        if (amount <= 0) {
+            return true;
+        }
+        if (workers.isEmpty() || !village.withdraw(amount)) {
+            return false;
+        }
+        long share = amount / workers.size();
+        long remainder = amount % workers.size();
+        for (int i = 0; i < workers.size(); i++) {
+            village.addToWallet(workers.get(i), share + (i < remainder ? 1 : 0));
+        }
+        return true;
+    }
 }

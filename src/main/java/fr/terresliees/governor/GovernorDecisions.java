@@ -1,5 +1,6 @@
 package fr.terresliees.governor;
 
+import fr.terresliees.contract.ContractType;
 import com.mojang.logging.LogUtils;
 import fr.terresliees.Config;
 import fr.terresliees.contract.Contract;
@@ -234,6 +235,57 @@ public final class GovernorDecisions {
             }
         }
         return bestBuyer == null ? null : plan(data, seller, seller, bestBuyer, bestResource, bestDeficit, false);
+    }
+
+    /** A building site's material bought from a neighbour (phase 3, step 9c-2). */
+    public record SiteOrder(VillageEconomy seller, long amount, long unitPrice) {
+    }
+
+    /**
+     * Buys a material the builder lacks (phase 3, step 9c-2), by a direct order from the best autonomous neighbour
+     * that holds it (beyond a day of its continuous contracts), at its negotiated price, as much as the buyer can pay.
+     * Not twice for the same material while an earlier order is still running.
+     *
+     * @return the order placed, or null if no neighbour could sell
+     */
+    public static SiteOrder orderForSite(EconomyData data, VillageEconomy buyer, ResourceLocation resource, long amount) {
+        if (amount <= 0) {
+            return null;
+        }
+        for (Contract contract : data.getContracts()) {
+            if (contract.type() == ContractType.DIRECT && contract.buyer().equals(buyer.getId())
+                    && contract.resource().equals(resource)) {
+                return null; // already ordered, still being delivered
+            }
+        }
+        VillageEconomy best = null;
+        long bestScore = Long.MIN_VALUE;
+        for (VillageEconomy partner : partners(data, buyer, false)) {
+            long available = partner.getStock(resource) - ContractRules.reservedStock(data, partner.getId(), resource);
+            if (available <= 0) {
+                continue;
+            }
+            long partnerScore = score(data, buyer, partner, resource, true);
+            if (best == null || partnerScore > bestScore) {
+                best = partner;
+                bestScore = partnerScore;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        long price = Math.max(1, negotiatedPrice(best, resource));
+        long available = best.getStock(resource) - ContractRules.reservedStock(data, best.getId(), resource);
+        long units = Math.min(Math.min(amount, available), buyer.getTreasury() / price);
+        if (units <= 0) {
+            return null;
+        }
+        ContractRules.SignResult result = ContractRules.placeOrder(data, best, buyer, resource, units, price);
+        if (result.status() != ContractRules.SignStatus.OK) {
+            return null;
+        }
+        buyer.setLastDecision("commande pour le chantier : " + units + " " + resource + " à " + best.getName());
+        return new SiteOrder(best, units, price);
     }
 
     /** Known villages the village would deal with: no blocked trade, no tension, nothing negative if cautious. */

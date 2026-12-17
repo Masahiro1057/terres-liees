@@ -255,7 +255,6 @@ public final class ConstructionService {
                 }
             });
         }
-        trace.forEach(line -> TerresLiees.LOGGER.info("[supplybuilder] {}", line));
         if (!delivered.isEmpty()) {
             TerresLiees.LOGGER.info("Village {}: builders supplied from the stock: {}", economy.getName(), delivered);
         }
@@ -400,7 +399,7 @@ public final class ConstructionService {
      * Puts items into the hut as MineColonies' "give items" button does (the hut's combined inventory: its racks first,
      * then the hut block); returns the units that went in.
      */
-    private static long insertIntoHut(AbstractTileEntityColonyBuilding hut, ItemStack item, long amount, List<String> trace) {
+    static long insertIntoHut(AbstractTileEntityColonyBuilding hut, ItemStack item, long amount, List<String> trace) {
         IItemHandlerCapProvider provider = IItemHandlerCapProvider.wrap(hut);
         long put = 0;
         while (put < amount) {
@@ -437,7 +436,7 @@ public final class ConstructionService {
     }
 
     /** Units of the item (same item and data) in the handler. */
-    private static long countIn(IItemHandler handler, ItemStack item) {
+    static long countIn(IItemHandler handler, ItemStack item) {
         long count = 0;
         if (handler == null) {
             return 0;
