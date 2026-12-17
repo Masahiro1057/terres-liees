@@ -67,7 +67,11 @@ public class Config {
             .comment("Resources given by biomes, as \"biome_tag=item\". The more of the area is covered by",
                     "a biome with this tag, the more abundant the resource. Works with biomes from any mod.")
             .defineListAllowEmpty("biomeResources",
-                    List.of("c:is_ocean=minecraft:cod", "c:is_river=minecraft:salmon"),
+                    List.of("c:is_ocean=minecraft:cod", "c:is_river=minecraft:salmon",
+                            "c:is_plains=minecraft:wheat", "c:is_plains=minecraft:potato", "c:is_plains=minecraft:carrot",
+                            "c:is_forest=minecraft:wheat", "c:is_forest=minecraft:carrot",
+                            "c:is_taiga=minecraft:potato", "c:is_taiga=minecraft:beetroot",
+                            "c:is_savanna=minecraft:wheat", "c:is_savanna=minecraft:beetroot"),
                     () -> "", Config::isBiomeResource);
 
     public static final ModConfigSpec.IntValue MIN_ABUNDANCE = BUILDER
@@ -90,7 +94,7 @@ public class Config {
                     "Specialties: " + specialtyNames() + ". Item tags work with items from any mod.")
             .defineListAllowEmpty("specialtyResources",
                     List.of("WOOD=minecraft:logs", "ORE=c:ores", "FISHING=c:foods/raw_fish",
-                            "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels"),
+                            "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels", "FARMING=c:crops"),
                     () -> "", Config::isSpecialtyResource);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> SPECIALTY_WEIGHTS = BUILDER
@@ -98,7 +102,7 @@ public class Config {
                     "as \"SPECIALTY=weight\". Fish is counted by water area (large numbers) and ores are rare,",
                     "so weights keep one specialty from always winning. Missing specialties have a weight of 1.")
             .defineListAllowEmpty("specialtyWeights",
-                    List.of("WOOD=1.0", "ORE=4.0", "FISHING=0.25", "CONSTRUCTION=0.5"),
+                    List.of("WOOD=1.0", "ORE=4.0", "FISHING=0.25", "CONSTRUCTION=0.5", "FARMING=0.25"),
                     () -> "", Config::isSpecialtyWeight);
 
     public static final ModConfigSpec.IntValue LEVEL_2_CITIZENS = BUILDER
@@ -254,7 +258,10 @@ public class Config {
                     List.of("#c:ores/diamond=50", "#c:ores/emerald=40", "#c:ores/gold=12", "#c:ores/iron=8",
                             "#c:ores/lapis=8", "#c:ores/redstone=6", "#c:ores/quartz=6", "#c:ores/copper=4",
                             "#c:ores/coal=4", "#c:ores=5", "#minecraft:logs=2", "#c:foods/raw_fish=3",
-                            "#c:sands=1", "#c:gravels=1"),
+                            "#c:sands=1", "#c:gravels=1",
+                            "#c:crops/wheat=1", "#c:crops=2", "#c:foods/bread=4", "#c:foods/cooked_fish=5",
+                            "minecraft:baked_potato=3", "minecraft:iron_pickaxe=27", "minecraft:iron_axe=27",
+                            "minecraft:iron_shovel=11", "minecraft:iron_hoe=19"),
                     () -> "", Config::isBaseValue);
 
     public static final ModConfigSpec.LongValue DEFAULT_VALUE = BUILDER
@@ -279,7 +286,8 @@ public class Config {
                     "(see specialties.specialtyResources).")
             .defineListAllowEmpty("jobSpecialties",
                     List.of("minecolonies:lumberjack=WOOD", "minecolonies:miner=ORE",
-                            "minecolonies:fisherman=FISHING", "minecolonies:quarrier=CONSTRUCTION"),
+                            "minecolonies:fisherman=FISHING", "minecolonies:quarrier=CONSTRUCTION",
+                            "minecolonies:farmer=FARMING"),
                     () -> "", Config::isJobSpecialty);
 
     public static final ModConfigSpec.IntValue UNITS_PER_WORKER_PER_DAY = BUILDER
@@ -300,7 +308,8 @@ public class Config {
                     "Without it, the worker produces nothing. Jobs not listed here need no tool.")
             .defineListAllowEmpty("jobTools",
                     List.of("minecolonies:lumberjack=minecraft:axes", "minecolonies:miner=minecraft:pickaxes",
-                            "minecolonies:fisherman=c:tools/fishing_rod", "minecolonies:quarrier=minecraft:pickaxes"),
+                            "minecolonies:fisherman=c:tools/fishing_rod", "minecolonies:quarrier=minecraft:pickaxes",
+                            "minecolonies:farmer=minecraft:hoes"),
                     () -> "", Config::isJobTool);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> TOOL_TIER_MULTIPLIERS = BUILDER
@@ -321,6 +330,37 @@ public class Config {
     public static final ModConfigSpec.DoubleValue HUNGRY_MIN_FACTOR = BUILDER
             .comment("Lowest production factor of a hungry worker who still has some saturation (0.25 = 25%).")
             .defineInRange("hungryMinFactor", 0.25, 0.0, 1.0);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Crafting (before phase 3, step 9c) ---
+
+    static {
+        BUILDER.comment("Craftsmen turn raw materials of the virtual stock into goods, really using up the inputs.")
+                .push("crafting");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> CRAFTING_RECIPES = BUILDER
+            .comment("Recipes as \"job_id=input*n+input*n>output*n@cap\": inputs are items or #item_tags (*n: units, 1 if",
+                    "left out); output an item. A worker of the job makes the recipe only while the village holds less",
+                    "than cap units of the output (no cap: always). Each worker goes through its job's recipes in turn.")
+            .defineListAllowEmpty("recipes", List.of(
+                    "minecolonies:blacksmith=#c:ores/iron*3+#minecraft:logs>minecraft:iron_pickaxe@8",
+                    "minecolonies:blacksmith=#c:ores/iron*3+#minecraft:logs>minecraft:iron_axe@8",
+                    "minecolonies:blacksmith=#c:ores/iron+#minecraft:logs>minecraft:iron_shovel@8",
+                    "minecolonies:blacksmith=#c:ores/iron*2+#minecraft:logs>minecraft:iron_hoe@8",
+                    "minecolonies:cook=minecraft:cod>minecraft:cooked_cod@64",
+                    "minecolonies:cook=minecraft:salmon>minecraft:cooked_salmon@64",
+                    "minecolonies:cook=minecraft:potato>minecraft:baked_potato@64",
+                    "minecolonies:cook=#c:crops/wheat*3>minecraft:bread@64",
+                    "minecolonies:baker=#c:crops/wheat*3>minecraft:bread@64"),
+                    () -> "", Config::isRecipe);
+
+    public static final ModConfigSpec.IntValue CRAFTS_PER_WORKER_PER_DAY = BUILDER
+            .comment("Recipes one craftsman makes in a day, times its food, age and workplace level factors (rounded down).")
+            .defineInRange("craftsPerWorkerPerDay", 8, 0, 10000);
 
     static {
         BUILDER.pop();
@@ -723,7 +763,8 @@ public class Config {
             .comment("Buildings that produce a need: \"category=building,building\" (MineColonies building ids). Producing at",
                     "home means upgrading the lowest of them. Only jobs in production.jobSpecialties produce virtual goods.")
             .defineListAllowEmpty("needBuildings",
-                    List.of("#c:foods=minecolonies:fisherman", "#minecraft:logs=minecolonies:lumberjack"),
+                    List.of("#c:foods=minecolonies:farmer,minecolonies:fisherman", "#minecraft:logs=minecolonies:lumberjack",
+                            "#c:tools=minecolonies:blacksmith"),
                     () -> "", Config::isNeedBuildings);
 
     public static final ModConfigSpec.ConfigValue<String> BUILDER_BUILDING = BUILDER
@@ -882,6 +923,10 @@ public class Config {
         } catch (NumberFormatException e) {
             return false;
         }
+    }
+
+    private static boolean isRecipe(final Object obj) {
+        return obj instanceof String text && fr.terresliees.economy.CraftingRules.parse(text) != null;
     }
 
     private static boolean isNeedBuildings(final Object obj) {

@@ -438,11 +438,11 @@ public final class GovernorDecisions {
             return Answer.NO_PLACE;
         }
         if (sells) {
-            if (proposal.unitPrice() < PriceRules.domesticPrice(responder, proposal.resource())) {
-                return Answer.PRICE;
-            }
             if (NeedsRules.surplus(data, responder, proposal.resource()) < proposal.amount()) {
                 return Answer.NO_SURPLUS;
+            }
+            if (proposal.unitPrice() < PriceRules.domesticPrice(responder, proposal.resource())) {
+                return Answer.PRICE;
             }
             if (proposal.kind() == Proposal.Kind.EXCHANGE
                     && NeedsRules.deficitFor(data, responder, proposal.counterResource()) <= 0) {

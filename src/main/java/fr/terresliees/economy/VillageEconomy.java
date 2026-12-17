@@ -87,6 +87,8 @@ public class VillageEconomy {
     private List<BuildingInfo> buildings = List.of();
     /** The governor's building project (phase 3, step 9b), or null. */
     private Project project;
+    /** Units each output made by craftsmen on the last calendar day; not saved. */
+    private Map<ResourceLocation, Long> lastCrafted = Map.of();
     /** Producing workers of the last economy day (phase 3, step 9a: tool wear). */
     private int producers;
     /** Thousandths of a unit of each consumption category not consumed yet (phase 3, step 9a). */
@@ -498,6 +500,16 @@ public class VillageEconomy {
     public void setLastDecision(String lastDecision) {
         this.lastDecision = lastDecision == null ? "" : lastDecision;
         onChange.run();
+    }
+
+    // --- Crafting ---
+
+    public Map<ResourceLocation, Long> getLastCrafted() {
+        return lastCrafted;
+    }
+
+    public void setLastCrafted(Map<ResourceLocation, Long> crafted) {
+        lastCrafted = Map.copyOf(crafted);
     }
 
     // --- Buildings and project (phase 3, step 9b) ---

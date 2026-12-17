@@ -316,6 +316,26 @@ public final class VillageService {
      * One entry per citizen whose job produces resources (config: production.jobSpecialties), with what
      * it produces per day given its tool, how well fed it is and its age (elders produce less).
      */
+    /** The colony's craftsmen and the recipes each can make today (crafting jobs from config crafting.recipes). */
+    public static List<CraftingRules.CrafterWork> crafterWorks(IColony colony, VillageEconomy economy) {
+        long today = today(colony);
+        java.util.Set<ResourceLocation> jobs = CraftingRules.craftingJobs();
+        List<CraftingRules.CrafterWork> works = new ArrayList<>();
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            IJob<?> job = citizen.getJob();
+            if (job == null || !jobs.contains(job.getJobRegistryEntry().getKey())) {
+                continue;
+            }
+            double levelFactor = ProductionRules.levelFactor(
+                    citizen.getWorkBuilding() == null ? 1 : citizen.getWorkBuilding().getBuildingLevel());
+            long crafts = CraftingRules.craftsFor(ProductionRules.foodFactor(citizen.getSaturation()),
+                    AgeRules.productionFactor(ageGroup(citizen, economy, today)), levelFactor);
+            works.add(new CraftingRules.CrafterWork(citizen.getId(), citizen.getName(),
+                    job.getJobRegistryEntry().getKey(), crafts));
+        }
+        return works;
+    }
+
     public static List<WorkerOutput> workerOutputs(IColony colony, VillageEconomy economy) {
         long today = today(colony);
         Map<ResourceLocation, Specialty> jobSpecialties = ProductionRules.jobSpecialties();

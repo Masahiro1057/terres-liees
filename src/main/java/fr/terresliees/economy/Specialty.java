@@ -9,7 +9,9 @@ public enum Specialty {
     WOOD,
     ORE,
     FISHING,
-    CONSTRUCTION;
+    CONSTRUCTION,
+    /** Crops grown by farmers, from the biomes around the village (added before phase 3, step 9c). */
+    FARMING;
 
     /** Reads a specialty from the save file, falling back to NONE if the name is unknown. */
     public static Specialty fromName(String name) {

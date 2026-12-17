@@ -139,6 +139,8 @@ public final class AutonomyRules {
             case "builder" -> "la cabane du bâtisseur";
             case "blacksmith" -> "la forge";
             case "miner" -> "la mine";
+            case "cook" -> "le restaurant";
+            case "baker" -> "la boulangerie";
             default -> type.toString();
         };
     }

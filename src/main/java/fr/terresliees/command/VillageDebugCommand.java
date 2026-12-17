@@ -1,5 +1,7 @@
 package fr.terresliees.command;
 
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import fr.terresliees.economy.CraftingRules;
 import fr.terresliees.governor.Project;
 import fr.terresliees.governor.BuildingInfo;
 import fr.terresliees.governor.AutonomyRules;
@@ -247,6 +249,12 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showInfo)))
                 .then(Commands.literal("workers")
                         .executes(ctx -> showWorkers(ctx, resolver)))
+                .then(Commands.literal("crafters")
+                        .executes(ctx -> showCrafters(ctx, resolver)))
+                .then(Commands.literal("craft")
+                        .then(Commands.argument("job", ResourceLocationArgument.id())
+                                .then(Commands.argument("crafts", IntegerArgumentType.integer(1, 10000))
+                                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::craftNow)))))
                 .then(Commands.literal("citizens")
                         .executes(ctx -> showCitizens(ctx, resolver)))
                 .then(Commands.literal("prices")
@@ -509,6 +517,39 @@ public final class VillageDebugCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return resources.size();
+    }
+
+    /** Lists the craftsmen, what each can make today, and what was made on the last calendar day. */
+    private static int showCrafters(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        VillageEconomy economy = target.economy();
+        List<String> lines = new ArrayList<>();
+        List<CraftingRules.CrafterWork> works = target.colony() == null ? List.of()
+                : VillageService.crafterWorks(target.colony(), economy);
+        lines.add("=== Artisans de " + economy.getName() + " : " + works.size() + " ===");
+        for (CraftingRules.CrafterWork work : works) {
+            lines.add("  - " + work.citizenName() + " (" + work.job().getPath() + ") : " + work.crafts() + " recettes / jour");
+        }
+        lines.add("Fabriqué le dernier jour : " + (economy.getLastCrafted().isEmpty() ? "rien" : ""));
+        economy.getLastCrafted().forEach((output, amount) -> lines.add("  - " + output + " : " + amount));
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return works.size();
+    }
+
+    /** Makes a fictitious craftsman of the job work now, with the given number of recipes (for tests). */
+    private static int craftNow(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        ResourceLocation job = ResourceLocationArgument.getId(context, "job");
+        int crafts = IntegerArgumentType.getInteger(context, "crafts");
+        Map<ResourceLocation, Long> made = CraftingRules.craftDay(data, economy,
+                List.of(new CraftingRules.CrafterWork(0, "artisan d'essai", job, crafts)));
+        if (made.isEmpty()) {
+            return reply(context, "Rien fabriqué : pas de recette pour " + job + ", matières manquantes ou plafonds atteints.");
+        }
+        List<String> parts = new ArrayList<>();
+        made.forEach((output, amount) -> parts.add(amount + " " + output));
+        return reply(context, economy.getName() + " a fabriqué : " + String.join(", ", parts));
     }
 
     /** Lists the producing workers with their tool and food factors and their daily production. */

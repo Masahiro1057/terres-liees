@@ -60,6 +60,7 @@ public final class DailyEconomy {
      * then the calendar moves on day by day and governors age (phase 3, step 2).
      */
     public static void runDays(MinecraftServer server, int days) {
+        Map<VillageId, List<CraftingRules.CrafterWork>> crafters = new HashMap<>();
         int villages = 0;
         long produced = 0;
         long totalGdp = 0;
@@ -74,6 +75,7 @@ public final class DailyEconomy {
                 // (pricing several days at once would round differently from day by day).
                 List<WorkerOutput> workers = VillageService.workerOutputs(colony, economy);
                 economy.setProducers(workers.size()); // tool wear (phase 3, step 9a)
+                crafters.put(economy.getId(), VillageService.crafterWorks(colony, economy));
                 List<SalaryRules.CitizenPay> citizens = VillageService.citizens(colony, workers);
                 for (EconomyDay.Result result : EconomyDay.run(economy, workers, citizens, days)) {
                     produced += result.unitsProduced();
@@ -113,6 +115,13 @@ public final class DailyEconomy {
                 }
             }
             ContractRules.runDay(data, today); // supply contracts (phase 3, step 7)
+            // Craftsmen turn raw materials into goods, after the day's deliveries and before consumption.
+            for (VillageEconomy economy : data.getAll()) {
+                List<CraftingRules.CrafterWork> works = crafters.get(economy.getId());
+                if (works != null && !works.isEmpty()) {
+                    CraftingRules.craftDay(data, economy, works);
+                }
+            }
             // Daily consumption (phase 3, step 9a), after the day's deliveries and before the governors look at
             // their needs. A player's colony only consumes from its virtual stock when its colony is not active.
             for (VillageEconomy economy : data.getAll()) {
