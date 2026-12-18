@@ -321,6 +321,8 @@ public final class VillageDebugCommand {
                                 .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.CITIZEN))))
                 .then(Commands.literal("needs")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
+                .then(Commands.literal("growth")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGrowth)))
                 .then(Commands.literal("migrations")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showMigrations)))
                 .then(Commands.literal("migrate")
@@ -479,6 +481,7 @@ public final class VillageDebugCommand {
                 + economy.getLastDayProductionPurchases() + " d'achats de production), "
                 + economy.getLastDaySalariesUnpaid() + " impayés ; dépenses des villageois : "
                 + economy.getLastDayHouseholdPayments() + " ; épargne totale : " + economy.getTotalSavings());
+        lines.add("Rang : " + economy.getRank().frenchName() + " (détail : commande growth)");
         lines.add("Spécialité : " + economy.getSpecialty().name() + ", niveau " + economy.getSpecialtyLevel());
         lines.add(economy.getTradingPostLevel() == 0
                 ? "Comptoir de commerce : aucun"
@@ -939,6 +942,48 @@ public final class VillageDebugCommand {
     private static int clearProject(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setProject(null);
         return reply(context, "Projet de " + economy.getName() + " abandonné.");
+    }
+
+    // --- Limits of growth (phase 3, step 11) ---
+
+    private static int showGrowth(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Croissance de " + economy.getName() + " ===");
+        int population = economy.getPopulation();
+        lines.add("Rang : " + economy.getRank().frenchName() + " (ne redescend jamais) ; " + population + " habitants");
+        if (economy.getId().isTest()) {
+            lines.add("Village de test : pas de bâtiments, donc pas de plafond.");
+        } else {
+            List<fr.terresliees.governor.BuildingInfo> buildings = economy.getBuildings();
+            fr.terresliees.population.Rank infrastructure = fr.terresliees.population.GrowthRules.infrastructureRank(buildings);
+            int cap = fr.terresliees.population.GrowthRules.cap(economy);
+            int penalty = fr.terresliees.population.GrowthRules.saturationPenalty(population, cap);
+            lines.add("Les bâtiments permettent le rang " + infrastructure.frenchName() + " : plafond "
+                    + (cap == Integer.MAX_VALUE ? "aucun" : String.valueOf(cap))
+                    + (penalty > 0 ? ", saturation : logement -" + penalty : ", pas de saturation")
+                    + (fr.terresliees.population.GrowthRules.atCap(economy) ? ", AU PLAFOND : refuse les migrants" : ""));
+            fr.terresliees.population.Rank next = economy.getRank().next();
+            if (next == null) {
+                lines.add("Rang maximal atteint.");
+            } else {
+                int needed = fr.terresliees.population.GrowthRules.minPopulation(next);
+                List<String> missing = new ArrayList<>();
+                if (population < needed) {
+                    missing.add((needed - population) + " habitant(s)");
+                }
+                for (fr.terresliees.population.Rank rank = fr.terresliees.population.Rank.HAMLET; rank != null
+                        && rank.ordinal() <= next.ordinal(); rank = rank.next()) {
+                    for (fr.terresliees.population.GrowthRules.Requirement requirement
+                            : fr.terresliees.population.GrowthRules.missing(rank, buildings)) {
+                        missing.add(requirement.type() + " niveau " + requirement.level());
+                    }
+                }
+                lines.add("Pour devenir " + next.frenchName() + " (" + needed + " habitants) : "
+                        + (missing.isEmpty() ? "tout est réuni" : "il manque " + String.join(", ", missing)));
+            }
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return economy.getRank().ordinal();
     }
 
     // --- Migrations (phase 3, step 10) ---

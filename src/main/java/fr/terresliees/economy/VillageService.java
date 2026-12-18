@@ -99,6 +99,7 @@ public final class VillageService {
         economy.setPopulation(colony.getCitizenManager().getCitizens().size()); // phase 3, step 8a
         economy.setCenter(colony.getCenter()); // distances for governors' decisions (step 8b)
         updateBuildings(colony, economy); // governors' projects (step 9b)
+        updateRank(colony, economy); // limits of growth (step 11)
         if (!economy.areNeighborsDiscovered()) {
             discoverNeighbors(level, colony, economy);
         }
@@ -199,6 +200,20 @@ public final class VillageService {
         }
     }
 
+    /**
+     * Raises the village's rank title when its population and buildings allow it (phase 3, step 11), and tells the
+     * colony's managers. Never lowers it.
+     */
+    public static void updateRank(IColony colony, VillageEconomy economy) {
+        fr.terresliees.population.Rank raised = fr.terresliees.population.GrowthRules.update(economy);
+        if (raised != null) {
+            TerresLiees.LOGGER.info("Village {} is now a {} ({} inhabitants)", economy.getName(), raised,
+                    economy.getPopulation());
+            MessageUtils.format(Component.literal("[Terres Liées] " + economy.getName() + " devient un(e) "
+                    + raised.frenchName() + " !")).sendTo(colony).forManagers();
+        }
+    }
+
     /** Refreshes the village's view of its buildings and drops a project that is done (phase 3, step 9b). */
     public static void updateBuildings(IColony colony, VillageEconomy economy) {
         List<BuildingInfo> buildings = new ArrayList<>();
@@ -296,7 +311,11 @@ public final class VillageService {
 
     /** Computes and stores the village's well-being (phase 3, step 5); run once a day, after the pay day. */
     public static Wellbeing updateWellbeing(IColony colony, VillageEconomy economy) {
-        Wellbeing wellbeing = WellbeingRules.compute(wellbeingInput(colony, economy));
+        // Near the cap of its buildings, the village's infrastructure is saturated (step 11).
+        int penalty = fr.terresliees.population.GrowthRules.saturationPenalty(
+                colony.getCitizenManager().getCitizens().size(), fr.terresliees.population.GrowthRules.cap(economy));
+        Wellbeing wellbeing = fr.terresliees.population.GrowthRules.applySaturation(
+                WellbeingRules.compute(wellbeingInput(colony, economy)), penalty);
         economy.setWellbeing(wellbeing);
         return wellbeing;
     }

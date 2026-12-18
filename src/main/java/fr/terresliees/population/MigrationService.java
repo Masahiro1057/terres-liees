@@ -87,7 +87,8 @@ public final class MigrationService {
         ICitizenData citizen = from.getCitizenManager().getCivilian(migration.citizenId());
         IColony to = colonyOf(migration.to());
         VillageEconomy destination = data.get(migration.to()).orElse(null);
-        if (citizen == null || to == null || to.getWorld() == null || destination == null || to == from) {
+        if (citizen == null || to == null || to.getWorld() == null || destination == null || to == from
+                || GrowthRules.atCap(destination)) { // at the cap of its buildings: no migrant (step 11)
             return Migration.Outcome.STAYED;
         }
         Welcome welcome = welcome(to);

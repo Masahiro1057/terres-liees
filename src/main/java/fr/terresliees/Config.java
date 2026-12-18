@@ -923,6 +923,59 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Limits of growth (phase 3, step 11) ---
+
+    static {
+        BUILDER.comment("Limits of growth: village ranks, and well-being falling near the cap of the buildings.")
+                .push("growth");
+    }
+
+    public static final ModConfigSpec.IntValue GROWTH_HAMLET_POPULATION = BUILDER
+            .comment("Inhabitants for the hamlet rank; also the cap of an outpost.")
+            .defineInRange("hamletPopulation", 30, 1, 100000);
+
+    public static final ModConfigSpec.IntValue GROWTH_TOWN_POPULATION = BUILDER
+            .comment("Inhabitants for the town rank; also the cap of a hamlet.")
+            .defineInRange("townPopulation", 60, 1, 100000);
+
+    public static final ModConfigSpec.IntValue GROWTH_CITY_POPULATION = BUILDER
+            .comment("Inhabitants for the city rank; also the cap of a town.")
+            .defineInRange("cityPopulation", 100, 1, 100000);
+
+    public static final ModConfigSpec.IntValue GROWTH_CITY_CAP = BUILDER
+            .comment("Cap of a city (0 = no cap).")
+            .defineInRange("cityCap", 150, 0, 100000);
+
+    private static final java.util.function.Predicate<Object> BUILDING_LEVEL = obj -> obj instanceof String text
+            && ResourceLocation.tryParse(text.split("=", 2)[0].trim()) != null;
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GROWTH_HAMLET_BUILDINGS = BUILDER
+            .comment("Buildings a hamlet needs, as building=level (on top of those of the ranks below). They also give",
+                    "the cap: the buildings of a rank raise the cap to the next rank's population.")
+            .defineListAllowEmpty("hamletBuildings", List.of("minecolonies:townhall=2"), () -> "", BUILDING_LEVEL);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GROWTH_TOWN_BUILDINGS = BUILDER
+            .comment("Buildings a town needs.")
+            .defineListAllowEmpty("townBuildings", List.of("minecolonies:townhall=3", "terresliees:tradingpost=2",
+                    "minecolonies:tavern=1"), () -> "", BUILDING_LEVEL);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GROWTH_CITY_BUILDINGS = BUILDER
+            .comment("Buildings a city needs.")
+            .defineListAllowEmpty("cityBuildings", List.of("minecolonies:townhall=4", "terresliees:tradingpost=3",
+                    "minecolonies:warehouse=4"), () -> "", BUILDING_LEVEL);
+
+    public static final ModConfigSpec.IntValue GROWTH_SATURATION_START_PERCENT = BUILDER
+            .comment("The housing gauge starts falling at this percent of the cap.")
+            .defineInRange("saturationStartPercent", 90, 0, 100);
+
+    public static final ModConfigSpec.IntValue GROWTH_SATURATION_MAX_PENALTY = BUILDER
+            .comment("Housing points lost at the cap (straight line from saturationStartPercent).")
+            .defineInRange("saturationMaxPenalty", 30, 0, 100);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

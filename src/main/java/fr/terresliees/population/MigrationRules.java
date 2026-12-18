@@ -52,7 +52,7 @@ public final class MigrationRules {
 
     /**
      * Where a migrant of the village may go, best first: known hamlets (at least {@code minPopulation} inhabitants,
-     * like for departures) with a well-being score at least
+     * like for departures) below the cap of their buildings (step 11) with a well-being score at least
      * {@code minWellbeingGain} above the village's, trade not blocked either way (no embargo or conflict). Score =
      * well-being gained x weight + relation x weight - distance in hundreds of blocks x weight.
      */
@@ -66,6 +66,7 @@ public final class MigrationRules {
             VillageEconomy other = data.get(id).orElse(null);
             if (other == null || other.getWellbeing() == null
                     || other.getPopulation() < Config.MIGRATION_MIN_POPULATION.getAsInt()
+                    || GrowthRules.atCap(other)
                     || RelationRules.tradeBlocked(origin, other)
                     || RelationRules.tradeBlocked(other, origin)) {
                 continue;

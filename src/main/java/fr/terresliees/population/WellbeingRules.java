@@ -40,6 +40,11 @@ public final class WellbeingRules {
         int safety = safetyGauge(input);
         int employment = share(input.employedAdults(), input.adults());
         int salary = salaryGauge(input);
+        return of(food, housing, safety, employment, salary);
+    }
+
+    /** A well-being from its five gauges, with the weighted score. */
+    public static Wellbeing of(int food, int housing, int safety, int employment, int salary) {
         long weightFood = Config.WELLBEING_WEIGHT_FOOD.getAsInt();
         long weightHousing = Config.WELLBEING_WEIGHT_HOUSING.getAsInt();
         long weightSafety = Config.WELLBEING_WEIGHT_SAFETY.getAsInt();

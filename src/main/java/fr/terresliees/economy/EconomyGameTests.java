@@ -868,6 +868,12 @@ public final class EconomyGameTests {
         EconomyData loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
         check(helper, village.getMigrations(), loaded.get(village.getId()).orElseThrow().getMigrations(), "migrations");
         check(helper, List.of(), loaded.get(other.getId()).orElseThrow().getMigrations(), "no migration");
+        // Rank title (step 11): saved, and outpost for villages saved before.
+        village.raiseRankTo(fr.terresliees.population.Rank.TOWN);
+        loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
+        check(helper, fr.terresliees.population.Rank.TOWN, loaded.get(village.getId()).orElseThrow().getRank(), "rank");
+        check(helper, fr.terresliees.population.Rank.OUTPOST, loaded.get(other.getId()).orElseThrow().getRank(),
+                "default rank");
         helper.succeed();
     }
 

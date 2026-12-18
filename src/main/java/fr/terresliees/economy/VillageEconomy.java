@@ -41,6 +41,8 @@ public class VillageEconomy {
     private Specialty specialty = Specialty.NONE;
     /** 1 to 3. Unlocks trade tiers (see {@link TradeTier}). Only goes up, see {@link #raiseLevelTo}. */
     private int specialtyLevel = SpecialtyRules.MIN_LEVEL;
+    /** Rank title (phase 3, step 11): only goes up, see {@link #raiseRankTo}. */
+    private fr.terresliees.population.Rank rank = fr.terresliees.population.Rank.OUTPOST;
     /**
      * What the land around the village offers (not what it has in stock): resource id -> abundance,
      * an estimated number of blocks (or of blocks of area, for biome resources). Filled once by {@link ResourceAnalyzer}.
@@ -793,6 +795,26 @@ public class VillageEconomy {
      * Raises the level if the new one is higher. A level never goes down on its own, so a village does not
      * lose its trades when a few citizens die or leave. Returns true if the level changed.
      */
+    public fr.terresliees.population.Rank getRank() {
+        return rank;
+    }
+
+    /** Raises the rank title; never lowers it. @return true if it changed */
+    public boolean raiseRankTo(fr.terresliees.population.Rank newRank) {
+        if (newRank.ordinal() <= rank.ordinal()) {
+            return false;
+        }
+        rank = newRank;
+        onChange.run();
+        return true;
+    }
+
+    /** Forces the rank, up or down (debug only). */
+    public void setRank(fr.terresliees.population.Rank newRank) {
+        rank = newRank;
+        onChange.run();
+    }
+
     public boolean raiseLevelTo(int level) {
         int clamped = clampLevel(level);
         if (clamped <= specialtyLevel) {
@@ -861,6 +883,7 @@ public class VillageEconomy {
 
         tag.putString("specialty", specialty.name());
         tag.putInt("specialtyLevel", specialtyLevel);
+        tag.putString("rank", rank.name());
 
         ListTag naturalList = new ListTag();
         naturalResources.forEach((resource, abundance) -> {
@@ -981,6 +1004,7 @@ public class VillageEconomy {
         economy.specialty = Specialty.fromName(tag.getString("specialty"));
         // Missing (0) in data saved before step 4: clamped to level 1.
         economy.specialtyLevel = clampLevel(tag.getInt("specialtyLevel"));
+        economy.rank = fr.terresliees.population.Rank.byName(tag.getString("rank"));
 
         for (Tag element : tag.getList("naturalResources", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;

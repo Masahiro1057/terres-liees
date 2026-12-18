@@ -154,6 +154,8 @@ Principes : tout est en données dans la fiche du village, calculé une fois par
       - Le **titre du rang** se débloque quand la population et les bâtiments sont réunis, et ne redescend jamais ; affiché dans `info`, avec un message aux responsables de la colonie.
       - **Saturation** : dès 90 % du plafond, la jauge logement baisse, jusqu'à −30 points au plafond (réglable).
       - **Au plafond**, le village refuse les migrants ; les naissances de MineColonies ne sont pas bloquées (seul le bien-être baisse).
+      - Codé : section de configuration `growth` (seuils, plafond de la ville, bâtiments de chaque rang sous la forme `bâtiment=niveau`, saturation) ; rang enregistré dans la fiche du village, mis à jour chaque jour et à chaque arrivée de citoyen ; ligne « Rang » dans `info` et commande `growth`. Les rangs se cumulent (un bourg doit aussi avoir les bâtiments du hameau). Le seuil de départ des migrations reste `migration.minPopulation` (30 par défaut, comme le hameau). Les villages de test n'ont pas de plafond.
+      - Testé sur la copie du monde : Pierrelune (bâtiments de ville, plafond 150, 18 habitants) reste avant-poste ; avec des seuils abaissés pour le test, elle devient hameau (message et journal), perd 15 points de logement à 18 habitants pour un plafond de 19, et refuse un migrant à son plafond.
 12. **Journaux et messagers** : journal d'événements par village (contrats signés ou rompus, mort d'un gouverneur, migrations, changements de relation), nouvelles retardées selon la distance, consultable au comptoir.
 13. **Contrôle de fin de phase** : vérifier les critères ci-dessous.
 
