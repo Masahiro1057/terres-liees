@@ -211,6 +211,13 @@ public final class VillageService {
                     economy.getPopulation());
             MessageUtils.format(Component.literal("[Terres Liées] " + economy.getName() + " devient un(e) "
                     + raised.frenchName() + " !")).sendTo(colony).forManagers();
+            if (colony.getWorld() instanceof ServerLevel level) { // journal and messengers (step 12)
+                fr.terresliees.journal.JournalRules.announce(EconomyData.get(level.getServer()), economy,
+                        fr.terresliees.journal.JournalEntry.Kind.RANK,
+                        economy.getName() + " devient un(e) " + raised.frenchName() + " (" + economy.getPopulation()
+                                + " habitants).",
+                        "Nouvelles de " + economy.getName() + " : le village est devenu un(e) " + raised.frenchName() + ".");
+            }
         }
     }
 

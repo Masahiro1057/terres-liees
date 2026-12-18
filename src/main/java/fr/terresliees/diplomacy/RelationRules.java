@@ -1,7 +1,9 @@
 package fr.terresliees.diplomacy;
 
 import fr.terresliees.Config;
+import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.VillageEconomy;
+import fr.terresliees.journal.JournalEntry;
 import fr.terresliees.economy.VillageId;
 
 import java.util.ArrayList;
@@ -66,8 +68,30 @@ public final class RelationRules {
             return;
         }
         int clamped = Math.max(MIN, Math.min(MAX, value));
+        RelationState before = a.knows(b.getId()) ? state(a, b) : RelationState.NEUTRAL;
         a.setRelationValue(b.getId(), clamped);
         b.setRelationValue(a.getId(), clamped);
+        RelationState after = state(clamped);
+        if (after != before) { // in both journals (step 12)
+            String text = stateChange(a.getName(), b.getName(), before, after);
+            a.note(JournalEntry.Kind.RELATION, text);
+            b.note(JournalEntry.Kind.RELATION, text);
+        }
+    }
+
+    /** Journal line when the relation between two villages changes state (phase 3, step 12). */
+    public static String stateChange(String a, String b, RelationState before, RelationState after) {
+        boolean better = after.ordinal() < before.ordinal(); // ALLY first, CONFLICT last
+        return switch (after) {
+            case ALLY -> a + " et " + b + " deviennent alliés.";
+            case NEUTRAL -> better ? "Les relations entre " + a + " et " + b + " s'apaisent : elles redeviennent neutres."
+                    : a + " et " + b + " ne sont plus alliés : leurs relations redeviennent neutres.";
+            case TENSE -> better ? "Fin de l'embargo entre " + a + " et " + b + " ; les relations restent tendues."
+                    : "Les relations entre " + a + " et " + b + " se tendent.";
+            case EMBARGO -> better ? "Fin du conflit entre " + a + " et " + b + " ; l'embargo demeure."
+                    : "Embargo entre " + a + " et " + b + " : plus aucun échange entre eux.";
+            case CONFLICT -> "Conflit ouvert entre " + a + " et " + b + ".";
+        };
     }
 
     /** Moves the gauge of the pair by delta (kept within -100..100). */
@@ -86,6 +110,14 @@ public final class RelationRules {
      * of a pair apply the same rule to the same value, so they stay equal.
      */
     public static void decay(VillageEconomy village) {
+        decay(null, village);
+    }
+
+    /**
+     * Same as {@link #decay(VillageEconomy)}; with the data, a change of state is also written in the village's
+     * journal (the other village writes it when its own gauge decays, the same day).
+     */
+    public static void decay(EconomyData data, VillageEconomy village) {
         int step = Config.RELATION_DECAY_PER_DAY.getAsInt();
         if (step == 0) {
             return;
@@ -95,6 +127,13 @@ public final class RelationRules {
             int decayed = value > 0 ? Math.max(0, value - step) : Math.min(0, value + step);
             if (decayed != value) {
                 village.setRelationValue(relation.getKey(), decayed);
+                RelationState before = state(value);
+                RelationState after = state(decayed);
+                if (data != null && before != after) {
+                    String other = data.get(relation.getKey()).map(VillageEconomy::getName)
+                            .orElse(String.valueOf(relation.getKey().colonyId()));
+                    village.note(JournalEntry.Kind.RELATION, stateChange(village.getName(), other, before, after));
+                }
             }
         }
     }

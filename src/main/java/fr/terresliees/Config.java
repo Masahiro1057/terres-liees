@@ -976,6 +976,29 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Journals and messengers (phase 3, step 12) ---
+
+    static {
+        BUILDER.comment("Journal of each village, and news carried by messengers to the villages it knows.")
+                .push("journal");
+    }
+
+    public static final ModConfigSpec.IntValue JOURNAL_ENTRIES_KEPT = BUILDER
+            .comment("Entries kept in each village's journal (oldest dropped first).")
+            .defineInRange("entriesKept", 40, 1, 500);
+
+    public static final ModConfigSpec.IntValue MESSENGER_BLOCKS_PER_DAY = BUILDER
+            .comment("Blocks a messenger travels in one day: news takes one day per started stretch of this distance.")
+            .defineInRange("messengerBlocksPerDay", 1000, 1, 1000000);
+
+    public static final ModConfigSpec.IntValue MESSENGER_MAX_DELAY_DAYS = BUILDER
+            .comment("News never takes more days than this, however far (0 = news arrives at once).")
+            .defineInRange("messengerMaxDelayDays", 3, 0, 365);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

@@ -108,10 +108,11 @@ public final class DailyEconomy {
         }
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
+            fr.terresliees.journal.JournalRules.deliverNews(data, today); // messengers arrive (phase 3, step 12)
             for (VillageEconomy economy : data.getAll()) {
                 economy.resetTradeRelationGains(); // new daily cap of relation gains from trades (step 7)
-                RelationRules.decay(economy); // relations move back towards neutral (phase 3, step 6)
-                if (GovernorService.liveOneDay(economy, today, random) != null) {
+                RelationRules.decay(data, economy); // relations move back towards neutral (phase 3, step 6)
+                if (GovernorService.liveOneDay(data, economy, today, random) != null) {
                     successions++;
                 }
             }

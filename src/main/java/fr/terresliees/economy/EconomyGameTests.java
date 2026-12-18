@@ -874,6 +874,19 @@ public final class EconomyGameTests {
         check(helper, fr.terresliees.population.Rank.TOWN, loaded.get(village.getId()).orElseThrow().getRank(), "rank");
         check(helper, fr.terresliees.population.Rank.OUTPOST, loaded.get(other.getId()).orElseThrow().getRank(),
                 "default rank");
+        // Journal and news on the way (step 12).
+        data.nextCalendarDay();
+        village.note(fr.terresliees.journal.JournalEntry.Kind.RANK, "Valbrume devient un bourg.");
+        other.queueNews(new fr.terresliees.journal.JournalEntry(1, 3, fr.terresliees.journal.JournalEntry.Kind.RANK,
+                "Nouvelles de Valbrume", village.getId()));
+        loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
+        check(helper, village.getJournal(), loaded.get(village.getId()).orElseThrow().getJournal(), "journal");
+        check(helper, other.getPendingNews(), loaded.get(other.getId()).orElseThrow().getPendingNews(), "news on the way");
+        check(helper, List.of(), loaded.get(other.getId()).orElseThrow().getJournal(), "empty journal");
+        // The loaded village still dates its entries with the calendar.
+        VillageEconomy reloaded = loaded.get(village.getId()).orElseThrow();
+        reloaded.note(fr.terresliees.journal.JournalEntry.Kind.RANK, "test");
+        check(helper, 1L, reloaded.getJournal().get(1).day(), "calendar after loading");
         helper.succeed();
     }
 

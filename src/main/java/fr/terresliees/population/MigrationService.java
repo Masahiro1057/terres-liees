@@ -1,5 +1,6 @@
 package fr.terresliees.population;
 
+import fr.terresliees.journal.JournalEntry;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -80,6 +81,13 @@ public final class MigrationService {
         Migration noted = migration;
         data.get(migration.to()).ifPresent(to -> to.addMigration(noted));
         report(from, migration);
+        // Journals (step 12): the origin always; the destination when the migrant arrived there.
+        String text = text(migration);
+        origin.note(JournalEntry.Kind.MIGRATION, text);
+        if (migration.outcome() == Migration.Outcome.TAVERN || migration.outcome() == Migration.Outcome.TOWN_HALL) {
+            data.get(migration.to()).filter(to -> to != origin)
+                    .ifPresent(to -> to.note(JournalEntry.Kind.MIGRATION, text));
+        }
         return migration;
     }
 
@@ -241,8 +249,20 @@ public final class MigrationService {
     }
 
     private static void report(IColony from, Migration migration) {
+        String text = text(migration);
+        TerresLiees.LOGGER.info("Migration day {}: {}", migration.day(), text);
+        MessageUtils.format(Component.literal("[Terres Liées] " + text)).sendTo(from).forManagers();
+        IColony to = colonyOf(migration.to());
+        if (to != null && to != from && migration.outcome() != Migration.Outcome.STAYED
+                && migration.outcome() != Migration.Outcome.DECIDED) {
+            MessageUtils.format(Component.literal("[Terres Liées] " + text)).sendTo(to).forManagers();
+        }
+    }
+
+    /** French sentence for the messages and the journals. */
+    public static String text(Migration migration) {
         String who = migration.citizenName();
-        String text = switch (migration.outcome()) {
+        return switch (migration.outcome()) {
             case DECIDED -> who + " veut partir vivre à " + migration.toName() + ", où l'on vit mieux.";
             case TAVERN -> who + " a quitté " + migration.fromName() + " pour " + migration.toName()
                     + " : arrivé(e) à l'auberge, en attente d'être accueilli(e).";
@@ -251,12 +271,5 @@ public final class MigrationService {
             case STAYED -> who + " voulait partir vivre à " + migration.toName()
                     + ", mais n'y a trouvé aucune place : il/elle reste.";
         };
-        TerresLiees.LOGGER.info("Migration day {}: {}", migration.day(), text);
-        MessageUtils.format(Component.literal("[Terres Liées] " + text)).sendTo(from).forManagers();
-        IColony to = colonyOf(migration.to());
-        if (to != null && to != from && migration.outcome() != Migration.Outcome.STAYED
-                && migration.outcome() != Migration.Outcome.DECIDED) {
-            MessageUtils.format(Component.literal("[Terres Liées] " + text)).sendTo(to).forManagers();
-        }
     }
 }

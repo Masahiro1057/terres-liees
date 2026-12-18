@@ -213,11 +213,11 @@ public final class GovernorGameTests {
         check(helper, 1L, today, "calendar after one day");
 
         village.setGovernor(village.getGovernor().withBirthDay(GovernorRules.birthDayForAge(30, today)));
-        check(helper, null, GovernorService.liveOneDay(village, today, random), "a young governor lives on");
+        check(helper, null, GovernorService.liveOneDay(data, village, today, random), "a young governor lives on");
 
         Governor old = village.getGovernor().withBirthDay(GovernorRules.birthDayForAge(2000, today));
         village.setGovernor(old);
-        Governor successor = GovernorService.liveOneDay(village, today, random);
+        Governor successor = GovernorService.liveOneDay(data, village, today, random);
         if (successor == null || village.getGovernor() != successor) {
             helper.fail("the old governor was not replaced");
             return;

@@ -101,6 +101,12 @@ public class VillageEconomy {
     private final Map<String, Long> lastShortages = new LinkedHashMap<>();
     /** Latest migrations from or to the village, oldest first (phase 3, step 10). */
     private final List<fr.terresliees.population.Migration> migrations = new ArrayList<>();
+    /** The village's journal, oldest first (phase 3, step 12). */
+    private final List<fr.terresliees.journal.JournalEntry> journal = new ArrayList<>();
+    /** News on its way to the village by messenger, not arrived yet (step 12). */
+    private final List<fr.terresliees.journal.JournalEntry> pendingNews = new ArrayList<>();
+    /** The mod calendar's day (set by EconomyData), to date journal entries. */
+    private java.util.function.LongSupplier calendar = () -> 0L;
     /** Days in a row each consumption category has been short (phase 3, step 9a). */
     private final Map<String, Integer> shortageDays = new HashMap<>();
     /** Share of the last day's food consumption that was in stock, 0-100 (phase 3, step 9a). */
@@ -628,6 +634,74 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    // --- Journal (phase 3, step 12) ---
+
+    /** Gives the village the mod calendar, to date its journal entries (EconomyData does it). */
+    void setCalendar(java.util.function.LongSupplier calendar) {
+        this.calendar = calendar;
+    }
+
+    /** Today on the mod calendar. */
+    public long calendarDay() {
+        return calendar.getAsLong();
+    }
+
+    /** The village's journal, oldest first. */
+    public List<fr.terresliees.journal.JournalEntry> getJournal() {
+        return Collections.unmodifiableList(journal);
+    }
+
+    /** News on its way by messenger, in the order it was sent. */
+    public List<fr.terresliees.journal.JournalEntry> getPendingNews() {
+        return Collections.unmodifiableList(pendingNews);
+    }
+
+    /** Writes one of the village's own events in its journal, today. */
+    public void note(fr.terresliees.journal.JournalEntry.Kind kind, String text) {
+        long today = calendarDay();
+        addJournalEntry(new fr.terresliees.journal.JournalEntry(today, today, kind, text, null));
+    }
+
+    /** Adds an entry, keeping only the last {@code journal.entriesKept}. */
+    public void addJournalEntry(fr.terresliees.journal.JournalEntry entry) {
+        journal.add(entry);
+        trim(journal);
+        onChange.run();
+    }
+
+    /** News sent by messenger: it waits until its arrival day (see {@link #deliverNews}). */
+    public void queueNews(fr.terresliees.journal.JournalEntry entry) {
+        pendingNews.add(entry);
+        trim(pendingNews);
+        onChange.run();
+    }
+
+    /** Moves the news that has arrived by today into the journal, earliest arrival first. @return how many */
+    public int deliverNews(long today) {
+        List<fr.terresliees.journal.JournalEntry> arrived = new ArrayList<>();
+        for (fr.terresliees.journal.JournalEntry entry : pendingNews) {
+            if (entry.arrivalDay() <= today) {
+                arrived.add(entry);
+            }
+        }
+        if (arrived.isEmpty()) {
+            return 0;
+        }
+        pendingNews.removeAll(arrived);
+        arrived.sort(java.util.Comparator.comparingLong(fr.terresliees.journal.JournalEntry::arrivalDay));
+        journal.addAll(arrived);
+        trim(journal);
+        onChange.run();
+        return arrived.size();
+    }
+
+    private static void trim(List<fr.terresliees.journal.JournalEntry> entries) {
+        int kept = fr.terresliees.Config.JOURNAL_ENTRIES_KEPT.getAsInt();
+        while (entries.size() > kept) {
+            entries.remove(0);
+        }
+    }
+
     public Wellbeing getWellbeing() {
         return wellbeing;
     }
@@ -946,6 +1020,12 @@ public class VillageEconomy {
         ListTag migrationList = new ListTag();
         migrations.forEach(migration -> migrationList.add(migration.save()));
         tag.put("migrations", migrationList);
+        ListTag journalList = new ListTag();
+        journal.forEach(entry -> journalList.add(entry.save()));
+        tag.put("journal", journalList);
+        ListTag newsList = new ListTag();
+        pendingNews.forEach(entry -> newsList.add(entry.save()));
+        tag.put("pendingNews", newsList);
         CompoundTag shortageDaysTag = new CompoundTag();
         shortageDays.forEach(shortageDaysTag::putInt);
         tag.put("shortageDays", shortageDaysTag);
@@ -986,6 +1066,15 @@ public class VillageEconomy {
         tag.put("soldToday", saveResourceAmounts(soldToday));
         tag.put("averageDemandMilli", saveResourceAmounts(averageDemandMilli));
         return tag;
+    }
+
+    private static void loadEntries(ListTag list, List<fr.terresliees.journal.JournalEntry> into) {
+        for (int i = 0; i < list.size(); i++) {
+            fr.terresliees.journal.JournalEntry entry = fr.terresliees.journal.JournalEntry.load(list.getCompound(i));
+            if (entry != null) {
+                into.add(entry);
+            }
+        }
     }
 
     static VillageEconomy load(CompoundTag tag, Runnable onChange) {
@@ -1061,6 +1150,8 @@ public class VillageEconomy {
                 economy.migrations.add(migration);
             }
         }
+        loadEntries(tag.getList("journal", Tag.TAG_COMPOUND), economy.journal);
+        loadEntries(tag.getList("pendingNews", Tag.TAG_COMPOUND), economy.pendingNews);
         CompoundTag shortageDaysTag = tag.getCompound("shortageDays");
         shortageDaysTag.getAllKeys().forEach(key -> economy.shortageDays.put(key, shortageDaysTag.getInt(key)));
         // Saved before step 8: test villages are autonomous, colonies belong to players.

@@ -325,6 +325,11 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showGrowth)))
                 .then(Commands.literal("migrations")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showMigrations)))
+                .then(Commands.literal("journal")
+                        .executes(ctx -> run(ctx, resolver, (c, economy) -> showJournal(c, economy, 15)))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 500))
+                                .executes(ctx -> run(ctx, resolver, (c, economy) -> showJournal(c, economy,
+                                        IntegerArgumentType.getInteger(c, "count"))))))
                 .then(Commands.literal("migrate")
                         .then(Commands.argument("citizen", IntegerArgumentType.integer(1))
                                 .then(Commands.argument("destination", IntegerArgumentType.integer(1))
@@ -946,6 +951,29 @@ public final class VillageDebugCommand {
 
     // --- Limits of growth (phase 3, step 11) ---
 
+    /** The last entries of the village's journal, and the news still on its way (phase 3, step 12). */
+    private static int showJournal(CommandContext<CommandSourceStack> context, VillageEconomy economy, int count) {
+        List<String> lines = new ArrayList<>();
+        List<fr.terresliees.journal.JournalEntry> journal = economy.getJournal();
+        lines.add("=== Journal de " + economy.getName() + " (" + journal.size() + " entrée(s), jour " + today(context)
+                + ") ===");
+        for (int i = Math.max(0, journal.size() - count); i < journal.size(); i++) {
+            fr.terresliees.journal.JournalEntry entry = journal.get(i);
+            lines.add("Jour " + entry.day() + (entry.isNews() ? " (messager arrivé le jour " + entry.arrivalDay() + ")" : "")
+                    + " : " + entry.text());
+        }
+        if (journal.isEmpty()) {
+            lines.add("Rien pour l'instant.");
+        }
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        for (fr.terresliees.journal.JournalEntry news : economy.getPendingNews()) {
+            lines.add("En route : nouvelle de " + data.get(news.from()).map(VillageEconomy::getName).orElse("?")
+                    + " (jour " + news.day() + "), arrive le jour " + news.arrivalDay());
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return journal.size();
+    }
+
     private static int showGrowth(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         List<String> lines = new ArrayList<>();
         lines.add("=== Croissance de " + economy.getName() + " ===");
@@ -1364,7 +1392,8 @@ public final class VillageDebugCommand {
 
     private static int forceSuccession(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         String previous = economy.getGovernor().name();
-        GovernorService.succeed(economy, today(context), RandomSource.create(), "stepped down (debug command)");
+        GovernorService.succeed(EconomyData.get(context.getSource().getServer()), economy, today(context),
+                RandomSource.create(), "stepped down (debug command)", "retrait");
         return reply(context, previous + " laisse sa place. Successeur : " + describeGovernor(context, economy.getGovernor()));
     }
 

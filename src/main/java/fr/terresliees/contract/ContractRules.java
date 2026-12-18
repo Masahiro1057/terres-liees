@@ -103,6 +103,7 @@ public final class ContractRules {
             data.setDirty();
             if (day.end() != End.STILL_RUNNING) {
                 data.removeContract(result.contract().id());
+                ContractJournal.ended(result.contract(), seller, buyer, day.end()); // step 12
             }
         }
         return result;
@@ -134,6 +135,9 @@ public final class ContractRules {
         Contract contract = new Contract(data.nextContractId(), type, seller.getId(), buyer.getId(), resource, amount,
                 unitPrice, counter, counterAmount, counterPrice, data.getCalendarDay(), days);
         data.putContract(contract);
+        if (type == ContractType.CONTINUOUS) {
+            ContractJournal.signed(contract, seller, buyer); // step 12
+        }
         return new SignResult(SignStatus.OK, contract);
     }
 
@@ -214,7 +218,11 @@ public final class ContractRules {
         } else {
             result = runContinuous(contract, seller, buyer);
         }
+        if (result.fault() != Fault.NONE) {
+            ContractJournal.defaulted(contract, seller, buyer, result); // step 12
+        }
         if (result.end() != End.STILL_RUNNING) {
+            ContractJournal.ended(contract, seller, buyer, result.end());
             data.removeContract(contract.id());
             TerresLiees.LOGGER.info("Contract {} ({} -> {}, {}) ended: {}", contract.id(),
                     seller == null ? contract.seller() : seller.getName(), buyer == null ? contract.buyer() : buyer.getName(),
@@ -355,6 +363,7 @@ public final class ContractRules {
         data.removeContract(contractId);
         VillageEconomy seller = data.get(contract.seller()).orElse(null);
         VillageEconomy buyer = data.get(contract.buyer()).orElse(null);
+        ContractJournal.cancelled(contract, seller, buyer, data.get(by).orElse(null)); // step 12
         if (seller != null && buyer != null) {
             RelationRules.change(seller, buyer, -Config.CONTRACT_BREACH_RELATION_LOSS.getAsInt());
         }

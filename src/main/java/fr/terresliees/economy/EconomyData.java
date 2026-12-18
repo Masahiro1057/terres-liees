@@ -66,6 +66,7 @@ public class EconomyData extends SavedData {
         VillageEconomy economy = villages.get(id);
         if (economy == null) {
             economy = new VillageEconomy(id, VillageNames.pick(random, usedNames()), this::setDirty);
+            economy.setCalendar(this::getCalendarDay);
             economy.deposit(Config.STARTING_TREASURY.get());
             economy.setGovernor(GovernorRules.generate(random, calendarDay));
             villages.put(id, economy);
@@ -232,6 +233,7 @@ public class EconomyData extends SavedData {
         }
         for (Tag element : tag.getList("villages", Tag.TAG_COMPOUND)) {
             VillageEconomy economy = VillageEconomy.load((CompoundTag) element, data::setDirty);
+            economy.setCalendar(data::getCalendarDay);
             data.villages.put(economy.getId(), economy);
         }
         // Villages saved before names existed get one now (setName marks the data to be saved).
