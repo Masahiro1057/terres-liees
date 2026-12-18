@@ -180,7 +180,10 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
    - Sans marchand, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 au niveau 1, jusqu'à 8 au niveau 5.
    - Dès qu'un marchand local ou une caravane s'installe, un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décors adaptés à la ressource vendue ou au village partenaire, puis disparaît à son départ.
    - Apparition et disparition par événements, sans aucun calcul à chaque tick.
-   - **Interface du comptoir** : le comptoir gère exclusivement les contrats sur le long terme (contrats continus et échanges mutuels, qui occupent une place de marchand). Les commandes directes (*one-shot*) n'y apparaissent pas : elles passent par le bras droit (ou l'onglet Diplomatie de l'interface « Terres Liées »).
+   - **Interface du comptoir** : le comptoir gère exclusivement les contrats sur le long terme (contrats continus et échanges mutuels, qui occupent une place de marchand). Les commandes directes (*one-shot*) n'y apparaissent pas : elles passent par le bras droit (ou le sous-onglet *Commerce & Contrats* de l'interface « Terres Liées », point 15).
+   - **Stands thématiques** : l'apparence du stand suit le contrat actif : boucherie pour la viande, maraîcher pour les légumes et le blé, matériaux pour le bois et la pierre, ou drapeau et couleurs du village partenaire pour un contrat de plusieurs ressources.
+   - **Achats directs au stand et transport visuel** : quand un restaurant ou un artisan (par exemple le boulanger) manque d'un ingrédient que la colonie ne produit pas, ou qui est hors saison, et qu'un contrat actif le fournit, il peut l'acheter directement au stand (la quantité est prise sur le quota du contrat). Il rentre à sa cabane en portant à deux mains un modèle 3D (modèles Blockbench génériques : sac de grain, caisse de maraîcher, paquet de viande, fagot), avec une sécurité anti-blocage.
+   - **Caravanes physiques hybrides** : le trajet est chronométré hors champ (aucun calcul lourd, zéro lag). Dès que les chunks sont chargés, la caravane apparaît physiquement en bordure de colonie et va jusqu'au comptoir : marchand aux couleurs de son village, 1 ou 2 mules bâtées, ou un chariot modélisé pour les gros contrats (comptoir niveau 4-5), et une escorte éventuelle (voir points 1 et 3).
 10. **Découplage logistique** : le comptoir (niveaux 1 à 5) reste la place commerciale centrale, pour le marché local et les caravanes terrestres. Le port maritime (bateaux) et la gare ferroviaire (trains) sont des bâtiments logistiques séparés qui alimentent le comptoir, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
 11. **Urbanisme par quartiers des villages autonomes (IA)** : zonage fonctionnel décidé à la fondation, selon le relief et les biomes proches.
     1. *Centre urbain* : hôtel de ville, comptoir, entrepôt, auberge ou taverne, gardes et artisans urbains.
@@ -196,7 +199,17 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
 13. **Gouverneur ou bras droit physique** : il apparaît près de l'hôtel de ville seulement quand un joueur est dans la zone, avec un menu de discussion et de négociation au clic droit.
     - **Bras droit physique (au début de la phase 4)** : une entité PNJ propre à Terres Liées, indépendante des citoyens MineColonies (pas de lit, de métier ni de mort à gérer, aucun conflit avec MineColonies), présente près de l'hôtel de ville quand le joueur est dans la zone. Un clic droit affiche directement ses conseils, les propositions en attente et les commandes directes.
     - **Recrutement du bras droit** : à la fondation de la colonie du joueur, un bras droit est attribué d'office, au hasard. Si le joueur le renvoie, ou à sa mort ou sa retraite, l'interface propose **3 candidats** aux profils contrastés, parmi lesquels le joueur choisit.
+    - **Origine et rituel** : à la fondation de la colonie, et pour chaque remplaçant choisi parmi les 3 candidats, le bras droit sort du sol sous forme de squelette, avec ses traits tirés au hasard.
+    - **Déguisement** : juste après sa sortie du sol, une fenêtre permet au joueur de lui choisir un skin de villageois dans une galerie prédéfinie, pour qu'il se fonde dans la colonie.
+    - **Invulnérabilité et cycle** : il ne subit aucun dégât et les monstres l'ignorent. À 70 ans, ou s'il est renvoyé, il retourne sous terre et le choix parmi 3 candidats commence.
+    - **Routine** : en journée, 80 % du temps à se promener dans le village et 20 % à l'hôtel de ville ; la nuit, il reste à l'hôtel de ville. Pour transmettre un ordre de construction, il va physiquement jusqu'au bâtisseur (avec une sécurité si le chemin est bloqué).
+    - **Appel au clavier** : une touche dédiée le fait rentrer dans le sol là où il se trouve, puis ressortir du sol juste devant le joueur.
+    - **Répliques** : il prononce une phrase propre à chaque moment (sortie du sol, retraite à 70 ans, renvoi anticipé), avec des variantes selon son trait dominant : neutre, ambition, prudence, générosité ou agressivité.
 14. **Exploration** : découverte des villages plus lointains grâce aux explorateurs ou aux cartographes. *Les explorateurs et cartographes sont aussi listés en phase 5 (points 1 et 2) : à regrouper au moment de planifier la phase 4.*
+15. **Interface « Terres Liées » de l'hôtel de ville** (avancée de « Plus tard » à la phase 4) :
+    - On garde la structure et le style parchemin de l'interface MineColonies, avec ses onglets d'origine intacts. Un onglet dédié « Terres Liées » ouvre 4 sous-onglets : *Vue d'ensemble*, *Économie & Stocks*, *Commerce & Contrats*, *Bras droit & Projets*.
+    - 3 courbes d'évolution tracées à l'encre sur papier quadrillé : trésor du village, productivité globale, population. Sélecteur de période : 10 jours, 30 jours ou 1 an. Elles reposent sur un historique glissant enregistré une fois par jour dans la fiche du village.
+    - Les règles de contenu de la section « Plus tard » restent valables (traits décrits par des mots, données internes cachées au joueur).
 
 **Critères de fin** : une caravane et un bateau livrent des marchandises entre deux villages, y compris quand le joueur est loin.
 
@@ -219,6 +232,7 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
     - Avant de fonder sa colonie, le joueur peut engager contre des émeraudes un prospecteur dans un village voisin pour analyser l'endroit choisi.
     - Après quelques jours de jeu, rapport plus ou moins précis selon l'expérience du prospecteur ; un bon prospecteur coûte plus cher. Cela crée un premier lien commercial avec ce village.
     - Option de configuration pour masquer les ressources aux joueurs non opérateurs ; la commande de debug reste disponible pour les opérateurs.
+14. **Conseil de guerre** (guerre et exploration) : si le joueur montre des ambitions militaires, le bras droit propose un plan de préparation étape par étape (ordre de construction des casernes et des forges, murailles, stocks). Une fois les explorateurs en jeu, il exploite leurs renseignements et peut convoquer les chefs des armées à l'hôtel de ville (conseil de guerre) pour proposer une stratégie au joueur.
 
 ### Phase 6 – Spécialisations et identité
 
@@ -260,9 +274,9 @@ Décidé, mais pas encore placé dans une phase : ne pas coder avant d'avoir cho
 - Chaque village aura un régime : empire ou royauté, république, régime marchand (capitaliste), régime collectiviste (communiste).
 - Le régime changera le mode de succession du gouverneur (héritier, élection, désignation…) et certains paramètres économiques : fiscalité, redistribution, ouverture commerciale.
 
-**Interface joueur « Terres Liées » dans l'hôtel de ville** (à la fin du développement)
+**Interface joueur « Terres Liées » dans l'hôtel de ville** (avancée en phase 4, point 15 : structure en 4 sous-onglets et courbes décidées là-bas ; le contenu ci-dessous reste la référence, et s'enrichira avec les phases suivantes)
 
-- Ne pas la coder tout de suite : l'implémenter une seule fois, quand toutes les phases qui apportent des données au village seront terminées, pour y intégrer d'un coup toutes les informations utiles (caravanes, ports et gares, régimes politiques, etc.).
+- Elle sera complétée à chaque phase qui apporte des données au village (caravanes, ports et gares, régimes politiques, etc.).
 - Un bouton « Terres Liées » dans l'interface de l'hôtel de ville MineColonies ouvre une fenêtre à 4 onglets :
   - **Économie** : trésor, bilan des recettes et dépenses de la veille, PIB du jour, surplus disponibles et pénuries principales.
   - **Gouvernance et population** : fiche du gouverneur (nom, âge, personnalité, priorité, traits décrits par des mots et non par des chiffres), rang du village, répartition enfants / adultes / anciens, score de bien-être avec ses 5 jauges (nourriture, logement, sécurité, emploi, salaires).
