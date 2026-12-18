@@ -101,6 +101,7 @@ public final class DailyEconomy {
         RandomSource random = server.overworld().getRandom();
         int successions = 0;
         int villagerDeaths = 0;
+        int migrations = 0;
         Map<VillageId, IColony> colonies = new HashMap<>();
         for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
             colonies.put(VillageService.idOf(colony), colony);
@@ -141,11 +142,13 @@ public final class DailyEconomy {
                 VillageEconomy economy = data.get(VillageService.idOf(colony)).orElse(null);
                 if (economy != null) {
                     villagerDeaths += VillageService.oldAgeDeaths(colony, economy, today, random);
+                    migrations += VillageService.migrations(data, colony, economy, today, random).size(); // step 10
                 }
             }
         }
-        if (successions > 0 || villagerDeaths > 0) {
-            TerresLiees.LOGGER.info("{} governor succession(s), {} villager death(s) of old age", successions, villagerDeaths);
+        if (successions > 0 || villagerDeaths > 0 || migrations > 0) {
+            TerresLiees.LOGGER.info("{} governor succession(s), {} villager death(s) of old age, {} migration(s)",
+                    successions, villagerDeaths, migrations);
         }
         TerresLiees.LOGGER.info("Daily economy: {} day(s), {} village(s), {} units produced, total GDP {}",
                 days, villages, produced, totalGdp);

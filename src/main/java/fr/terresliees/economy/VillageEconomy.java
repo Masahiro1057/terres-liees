@@ -97,6 +97,8 @@ public class VillageEconomy {
     private final Map<String, Long> consumptionCarry = new HashMap<>();
     /** Units of each consumption category missing on the last day it consumed (phase 3, step 9a). */
     private final Map<String, Long> lastShortages = new LinkedHashMap<>();
+    /** Latest migrations from or to the village, oldest first (phase 3, step 10). */
+    private final List<fr.terresliees.population.Migration> migrations = new ArrayList<>();
     /** Days in a row each consumption category has been short (phase 3, step 9a). */
     private final Map<String, Integer> shortageDays = new HashMap<>();
     /** Share of the last day's food consumption that was in stock, 0-100 (phase 3, step 9a). */
@@ -610,6 +612,20 @@ public class VillageEconomy {
     // --- Well-being (phase 3, step 5) ---
 
     /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
+    /** Latest migrations from or to the village, oldest first (phase 3, step 10). */
+    public List<fr.terresliees.population.Migration> getMigrations() {
+        return Collections.unmodifiableList(migrations);
+    }
+
+    /** Notes a migration, keeping only the last {@code migration.notesKept}. */
+    public void addMigration(fr.terresliees.population.Migration migration) {
+        migrations.add(migration);
+        while (migrations.size() > Math.max(0, fr.terresliees.Config.MIGRATION_NOTES_KEPT.getAsInt())) {
+            migrations.remove(0);
+        }
+        onChange.run();
+    }
+
     public Wellbeing getWellbeing() {
         return wellbeing;
     }
@@ -904,6 +920,9 @@ public class VillageEconomy {
         CompoundTag shortageTag = new CompoundTag();
         lastShortages.forEach(shortageTag::putLong);
         tag.put("lastShortages", shortageTag);
+        ListTag migrationList = new ListTag();
+        migrations.forEach(migration -> migrationList.add(migration.save()));
+        tag.put("migrations", migrationList);
         CompoundTag shortageDaysTag = new CompoundTag();
         shortageDays.forEach(shortageDaysTag::putInt);
         tag.put("shortageDays", shortageDaysTag);
@@ -1011,6 +1030,13 @@ public class VillageEconomy {
         carryTag.getAllKeys().forEach(key -> economy.consumptionCarry.put(key, carryTag.getLong(key)));
         CompoundTag shortageTag = tag.getCompound("lastShortages");
         shortageTag.getAllKeys().forEach(key -> economy.lastShortages.put(key, shortageTag.getLong(key)));
+        ListTag migrationList = tag.getList("migrations", Tag.TAG_COMPOUND);
+        for (int i = 0; i < migrationList.size(); i++) {
+            fr.terresliees.population.Migration migration = fr.terresliees.population.Migration.load(migrationList.getCompound(i));
+            if (migration != null) {
+                economy.migrations.add(migration);
+            }
+        }
         CompoundTag shortageDaysTag = tag.getCompound("shortageDays");
         shortageDaysTag.getAllKeys().forEach(key -> economy.shortageDays.put(key, shortageDaysTag.getInt(key)));
         // Saved before step 8: test villages are autonomous, colonies belong to players.

@@ -320,6 +320,8 @@ public final class VillageDebugCommand {
                                 .executes(ctx -> supplyBuilder(ctx, resolver, ConstructionService.SupplyMode.CITIZEN))))
                 .then(Commands.literal("needs")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
+                .then(Commands.literal("migrations")
+                        .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showMigrations)))
                 .then(Commands.literal("population")
                         .then(Commands.argument("inhabitants", IntegerArgumentType.integer(0, 100000))
                                 .executes(ctx -> setPopulation(ctx, resolver))
@@ -932,6 +934,50 @@ public final class VillageDebugCommand {
     private static int clearProject(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
         economy.setProject(null);
         return reply(context, "Projet de " + economy.getName() + " abandonné.");
+    }
+
+    // --- Migrations (phase 3, step 10) ---
+
+    private static int showMigrations(CommandContext<CommandSourceStack> context, VillageEconomy economy) {
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        List<String> lines = new ArrayList<>();
+        lines.add("=== Migrations de " + economy.getName() + " ===");
+        int min = Config.MIGRATION_MIN_POPULATION.getAsInt();
+        if (!Config.MIGRATION_ENABLED.getAsBoolean()) {
+            lines.add("Migrations désactivées (configuration).");
+        } else if (economy.getWellbeing() == null) {
+            lines.add("Pas encore de bien-être calculé : personne ne part.");
+        } else {
+            int score = economy.getWellbeing().score();
+            lines.add("Habitants : " + economy.getPopulation() + " (départs possibles à partir de " + min + ")"
+                    + (economy.getPopulation() < min ? " : trop petit, personne ne part" : ""));
+            int chance = fr.terresliees.population.MigrationRules.departureChance(score);
+            lines.add("Bien-être " + score + "/100 : chance de départ par adulte et par jour " + chance / 100 + "."
+                    + String.format("%02d", chance % 100) + " %");
+        }
+        List<fr.terresliees.population.MigrationRules.Destination> destinations =
+                fr.terresliees.population.MigrationRules.destinations(data, economy);
+        lines.add("Destinations possibles : " + (destinations.isEmpty() ? "aucune (aucun village connu ne vit mieux)" : ""));
+        for (fr.terresliees.population.MigrationRules.Destination destination : destinations) {
+            lines.add("  - " + destination.village().getName() + " (" + destination.village().getId() + ") : bien-être "
+                    + destination.village().getWellbeing().score() + ", note " + destination.score());
+        }
+        lines.add("Dernières migrations : " + (economy.getMigrations().isEmpty() ? "aucune" : ""));
+        for (fr.terresliees.population.Migration migration : economy.getMigrations()) {
+            lines.add("  - jour " + migration.day() + " : " + migration.citizenName() + ", de " + migration.fromName()
+                    + " vers " + migration.toName() + " (" + describe(migration.outcome()) + ")");
+        }
+        context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        return economy.getMigrations().size();
+    }
+
+    private static String describe(fr.terresliees.population.Migration.Outcome outcome) {
+        return switch (outcome) {
+            case DECIDED -> "décidée";
+            case TAVERN -> "arrivé(e) à l'auberge";
+            case TOWN_HALL -> "arrivé(e) à l'hôtel de ville";
+            case STAYED -> "resté(e) : pas de place à l'arrivée";
+        };
     }
 
     // --- Needs (phase 3, step 8a) ---

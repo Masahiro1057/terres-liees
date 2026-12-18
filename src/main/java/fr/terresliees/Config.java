@@ -863,6 +863,56 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Migrations (phase 3, step 10) ---
+
+    static {
+        BUILDER.comment("Migrations: villagers leave a village that lives badly for a known one that lives better.")
+                .push("migration");
+    }
+
+    public static final ModConfigSpec.BooleanValue MIGRATION_ENABLED = BUILDER
+            .comment("Villagers decide to migrate (step 10a).")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.IntValue MIGRATION_MIN_POPULATION = BUILDER
+            .comment("Inhabitants a village needs before anybody leaves it (a hamlet).")
+            .defineInRange("minPopulation", 30, 0, 100000);
+
+    public static final ModConfigSpec.IntValue MIGRATION_MIN_CHANCE = BUILDER
+            .comment("Daily chance, in ten-thousandths, that one adult decides to leave a village at well-being 100.")
+            .defineInRange("minChance", 5, 0, 10000);
+
+    public static final ModConfigSpec.IntValue MIGRATION_MAX_CHANCE = BUILDER
+            .comment("Same, at well-being 0 (straight line in between).")
+            .defineInRange("maxChance", 150, 0, 10000);
+
+    public static final ModConfigSpec.IntValue MIGRATION_MAX_DEPARTURES_PER_DAY = BUILDER
+            .comment("Most villagers leaving one village in one day.")
+            .defineInRange("maxDeparturesPerDay", 1, 0, 1000);
+
+    public static final ModConfigSpec.IntValue MIGRATION_MIN_WELLBEING_GAIN = BUILDER
+            .comment("A destination's well-being score must be at least this much above the village's.")
+            .defineInRange("minWellbeingGain", 5, 0, 100);
+
+    public static final ModConfigSpec.IntValue MIGRATION_WELLBEING_WEIGHT = BUILDER
+            .comment("Destination score: well-being gained x this, plus relation x relationWeight, minus distance in",
+                    "hundreds of blocks x distanceWeight. The best score wins.")
+            .defineInRange("wellbeingWeight", 2, 0, 100);
+
+    public static final ModConfigSpec.IntValue MIGRATION_RELATION_WEIGHT = BUILDER
+            .defineInRange("relationWeight", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue MIGRATION_DISTANCE_WEIGHT = BUILDER
+            .defineInRange("distanceWeight", 5, 0, 1000);
+
+    public static final ModConfigSpec.IntValue MIGRATION_NOTES_KEPT = BUILDER
+            .comment("Migrations remembered by each village (shown by the migrations command).")
+            .defineInRange("notesKept", 10, 0, 1000);
+
+    static {
+        BUILDER.pop();
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

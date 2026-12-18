@@ -857,6 +857,20 @@ public final class EconomyGameTests {
     }
 
     /** Fails the test with a readable message if the two values differ. */
+    @GameTest(template = EMPTY)
+    public static void migrationNotesAreSaved(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy village = data.createTestVillage(Level.OVERWORLD, "Valbrume");
+        VillageEconomy other = data.createTestVillage(Level.OVERWORLD, "Rochebrune");
+        village.addMigration(new fr.terresliees.population.Migration(3, 7, "Anne", village.getId(), "Valbrume",
+                other.getId(), "Rochebrune", fr.terresliees.population.Migration.Outcome.TAVERN));
+        var registries = helper.getLevel().registryAccess();
+        EconomyData loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
+        check(helper, village.getMigrations(), loaded.get(village.getId()).orElseThrow().getMigrations(), "migrations");
+        check(helper, List.of(), loaded.get(other.getId()).orElseThrow().getMigrations(), "no migration");
+        helper.succeed();
+    }
+
     private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
         if (!Objects.equals(expected, actual)) {
             helper.fail(what + ": expected " + expected + ", got " + actual);
