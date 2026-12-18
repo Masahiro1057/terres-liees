@@ -874,6 +874,16 @@ public class Config {
             .comment("Villagers decide to migrate (step 10a).")
             .define("enabled", true);
 
+    public static final ModConfigSpec.BooleanValue MIGRATION_REAL = BUILDER
+            .comment("Migrants really move (step 10b): they leave their colony and arrive as a visitor at the tavern of",
+                    "the destination, or as a new citizen at its town hall when it has no tavern or a full one. Off: the",
+                    "decisions are only noted.")
+            .define("realMigrations", true);
+
+    public static final ModConfigSpec.IntValue MIGRATION_RECRUIT_COST_PERCENT = BUILDER
+            .comment("Recruitment cost of a migrant at the tavern, in percent of MineColonies' usual cost (at least 1).")
+            .defineInRange("recruitCostPercent", 50, 0, 100);
+
     public static final ModConfigSpec.IntValue MIGRATION_MIN_POPULATION = BUILDER
             .comment("Inhabitants a village needs before anybody leaves it (a hamlet).")
             .defineInRange("minPopulation", 30, 0, 100000);

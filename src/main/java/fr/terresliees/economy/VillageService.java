@@ -185,35 +185,6 @@ public final class VillageService {
         return deaths;
     }
 
-    /**
-     * Migrations (phase 3, step 10), run once per calendar day: who decides to leave the colony and where it goes
-     * ({@link fr.terresliees.population.MigrationRules#decideDay}). Each decision is noted on both villages, logged,
-     * and told to the colony's managers.
-     *
-     * @return the migrations decided today
-     */
-    public static List<fr.terresliees.population.Migration> migrations(EconomyData data, IColony colony,
-                                                                        VillageEconomy economy, long today,
-                                                                        RandomSource random) {
-        List<fr.terresliees.population.MigrationRules.Resident> residents = new ArrayList<>();
-        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
-            residents.add(new fr.terresliees.population.MigrationRules.Resident(citizen.getId(), citizen.getName(),
-                    citizen.isChild()));
-        }
-        List<fr.terresliees.population.Migration> done = new ArrayList<>();
-        for (fr.terresliees.population.Migration migration
-                : fr.terresliees.population.MigrationRules.decideDay(data, economy, residents, today, random)) {
-            economy.addMigration(migration);
-            data.get(migration.to()).ifPresent(to -> to.addMigration(migration));
-            done.add(migration);
-            TerresLiees.LOGGER.info("Village {}: {} decided to migrate to {} (decision only)", economy.getName(),
-                    migration.citizenName(), migration.toName());
-            MessageUtils.format(Component.literal("[Terres Liées] " + migration.citizenName() + " veut partir vivre à "
-                    + migration.toName() + ", où l'on vit mieux.")).sendTo(colony).forManagers();
-        }
-        return done;
-    }
-
     private static void removeFromColony(IColony colony, ICitizenData citizen) {
         var entity = citizen.getEntity();
         if (entity.isPresent() && entity.get().isAlive() && colony.getWorld() instanceof ServerLevel level) {

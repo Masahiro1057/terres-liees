@@ -142,7 +142,7 @@ public final class DailyEconomy {
                 VillageEconomy economy = data.get(VillageService.idOf(colony)).orElse(null);
                 if (economy != null) {
                     villagerDeaths += VillageService.oldAgeDeaths(colony, economy, today, random);
-                    migrations += VillageService.migrations(data, colony, economy, today, random).size(); // step 10
+                    migrations += fr.terresliees.population.MigrationService.runDay(data, colony, economy, today, random).size(); // step 10
                 }
             }
         }

@@ -115,6 +115,33 @@ public final class MigrationGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY)
+    public static void arrivalFallsBackToTheTownHall(GameTestHelper helper) {
+        check(helper, Migration.Outcome.TAVERN, MigrationRules.arrival(1, 2, true, 10, 10), "tavern with room");
+        check(helper, Migration.Outcome.TAVERN, MigrationRules.arrival(2, 5, false, 10, 10), "level 2: 6 places");
+        check(helper, Migration.Outcome.TOWN_HALL, MigrationRules.arrival(1, 3, true, 9, 10), "full tavern");
+        check(helper, Migration.Outcome.TOWN_HALL, MigrationRules.arrival(0, 0, true, 9, 10), "no tavern");
+        check(helper, Migration.Outcome.STAYED, MigrationRules.arrival(0, 0, true, 10, 10), "no free bed");
+        check(helper, Migration.Outcome.STAYED, MigrationRules.arrival(1, 3, false, 0, 10), "no town hall");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void migrantsCostLessAndKeepMoneyHome(GameTestHelper helper) {
+        check(helper, 5, MigrationRules.recruitCount(10), "half the usual cost");
+        check(helper, 1, MigrationRules.recruitCount(1), "at least 1");
+
+        EconomyData data = new EconomyData();
+        VillageEconomy origin = village(data, "Origine", 40);
+        origin.setCitizenBirthDay(4, 0);
+        fr.terresliees.economy.SalaryRules.payWork(origin, 30, List.of(4));
+        long before = fr.terresliees.economy.SalaryRules.totalMoney(origin);
+        check(helper, 30L, MigrationRules.onDeparture(origin, 4), "savings returned");
+        check(helper, before, fr.terresliees.economy.SalaryRules.totalMoney(origin), "money conserved");
+        check(helper, null, origin.getCitizenBirthDay(4), "age forgotten");
+        helper.succeed();
+    }
+
     private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
         if (!Objects.equals(expected, actual)) {
             helper.fail(what + ": expected " + expected + ", got " + actual);

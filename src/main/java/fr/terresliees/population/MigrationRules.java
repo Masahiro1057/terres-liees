@@ -3,6 +3,7 @@ package fr.terresliees.population;
 import fr.terresliees.Config;
 import fr.terresliees.diplomacy.RelationRules;
 import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.SalaryRules;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageId;
 import net.minecraft.util.RandomSource;
@@ -17,7 +18,7 @@ import java.util.function.IntUnaryOperator;
  * day, every adult of a village of at least {@code migration.minPopulation} inhabitants (a hamlet) may decide to
  * leave: the chance is small even in a stable village and grows as well-being falls. It goes to the best known
  * village that lives better: well-being gained, relation and distance (config section {@code migration}). With nowhere
- * better to go, it stays. Step 10b carries the decisions out ({@code VillageService.migrations}).
+ * better to go, it stays. Step 10b carries the decisions out ({@link MigrationService}): see {@link #arrival}.
  */
 public final class MigrationRules {
 
@@ -117,6 +118,44 @@ public final class MigrationRules {
                     to.getId(), to.getName(), Migration.Outcome.DECIDED));
         }
         return decided;
+    }
+
+    /** Visitors a tavern welcomes per level (MineColonies' own rule: it stops inviting at 3 x level). */
+    public static final int VISITORS_PER_TAVERN_LEVEL = 3;
+
+    /**
+     * Where a migrant arrives (step 10b): the tavern if there is one with room (level above 0, fewer visitors than
+     * 3 x level), otherwise the town hall as a new citizen if there is one and a free bed, otherwise nowhere (it stays
+     * home: no crash, nobody lost).
+     *
+     * @param tavernLevel the level of the destination's tavern with the most room, 0 if none
+     */
+    public static Migration.Outcome arrival(int tavernLevel, int tavernVisitors, boolean townHall, int citizens,
+                                            int maxCitizens) {
+        if (tavernLevel > 0 && tavernVisitors < tavernLevel * VISITORS_PER_TAVERN_LEVEL) {
+            return Migration.Outcome.TAVERN;
+        }
+        if (townHall && citizens < maxCitizens) {
+            return Migration.Outcome.TOWN_HALL;
+        }
+        return Migration.Outcome.STAYED;
+    }
+
+    /** A migrant's recruitment cost at the tavern: {@code recruitCostPercent} of MineColonies' usual cost, at least 1. */
+    public static int recruitCount(int usualCount) {
+        return Math.max(1, (int) ((long) usualCount * Config.MIGRATION_RECRUIT_COST_PERCENT.getAsInt() / 100));
+    }
+
+    /**
+     * What the departure changes in the village it leaves: its savings go back to the treasury (money conserved, like
+     * a death) and its age is forgotten.
+     *
+     * @return the savings returned to the treasury
+     */
+    public static long onDeparture(VillageEconomy origin, int citizenId) {
+        long savings = SalaryRules.returnSavings(origin, citizenId);
+        origin.forgetCitizenAge(citizenId);
+        return savings;
     }
 
     /** Blocks between the two villages' centers; 0 if either has none (test villages). */

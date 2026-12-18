@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.minecolonies.api.colony.IColony;
+import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColonyManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
@@ -322,6 +323,10 @@ public final class VillageDebugCommand {
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showNeeds)))
                 .then(Commands.literal("migrations")
                         .executes(ctx -> run(ctx, resolver, VillageDebugCommand::showMigrations)))
+                .then(Commands.literal("migrate")
+                        .then(Commands.argument("citizen", IntegerArgumentType.integer(1))
+                                .then(Commands.argument("destination", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> migrate(ctx, resolver)))))
                 .then(Commands.literal("population")
                         .then(Commands.argument("inhabitants", IntegerArgumentType.integer(0, 100000))
                                 .executes(ctx -> setPopulation(ctx, resolver))
@@ -955,6 +960,21 @@ public final class VillageDebugCommand {
             lines.add("Bien-être " + score + "/100 : chance de départ par adulte et par jour " + chance / 100 + "."
                     + String.format("%02d", chance % 100) + " %");
         }
+        IColony colony = economy.getId().isTest() ? null : IColonyManager.getInstance()
+                .getColonyByDimension(economy.getId().colonyId(), economy.getId().dimension());
+        if (colony != null) {
+            fr.terresliees.population.MigrationService.Welcome welcome =
+                    fr.terresliees.population.MigrationService.welcome(colony);
+            lines.add("Accueil des migrants : " + (welcome.tavernLevel() == 0 ? "pas d'auberge"
+                    : "auberge niveau " + welcome.tavernLevel() + " (" + welcome.tavernVisitors() + "/"
+                    + welcome.tavernLevel() * fr.terresliees.population.MigrationRules.VISITORS_PER_TAVERN_LEVEL
+                    + " visiteurs)") + ", " + (welcome.townHall() ? "hôtel de ville" : "pas d'hôtel de ville")
+                    + ", lits " + welcome.citizens() + "/" + welcome.maxCitizens() + " -> " + switch (welcome.outcome()) {
+                        case TAVERN -> "un migrant arriverait à l'auberge";
+                        case TOWN_HALL -> "un migrant arriverait à l'hôtel de ville";
+                        default -> "aucune place pour un migrant";
+                    });
+        }
         List<fr.terresliees.population.MigrationRules.Destination> destinations =
                 fr.terresliees.population.MigrationRules.destinations(data, economy);
         lines.add("Destinations possibles : " + (destinations.isEmpty() ? "aucune (aucun village connu ne vit mieux)" : ""));
@@ -969,6 +989,40 @@ public final class VillageDebugCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return economy.getMigrations().size();
+    }
+
+    /** Forces one migration (step 10b test): skips the chance and the destination choice, not the arrival rules. */
+    private static int migrate(CommandContext<CommandSourceStack> context, VillageResolver resolver)
+            throws CommandSyntaxException {
+        Target target = resolver.resolve(context);
+        IColony colony = requireColony(target);
+        VillageEconomy economy = target.economy();
+        EconomyData data = EconomyData.get(context.getSource().getServer());
+        int citizenId = IntegerArgumentType.getInteger(context, "citizen");
+        VillageId destinationId = new VillageId(economy.getId().dimension(),
+                IntegerArgumentType.getInteger(context, "destination"));
+        ICitizenData citizen = colony.getCitizenManager().getCivilian(citizenId);
+        if (citizen == null) {
+            return reply(context, "Aucun habitant n°" + citizenId + " dans " + economy.getName() + ".");
+        }
+        if (destinationId.equals(economy.getId())) {
+            return reply(context, "Le village d'arrivée doit être un autre village.");
+        }
+        IColony destinationColony = IColonyManager.getInstance().getColonyByDimension(destinationId.colonyId(),
+                destinationId.dimension());
+        if (destinationColony == null) {
+            return reply(context, "Aucune colonie n°" + destinationId.colonyId() + " dans cette dimension.");
+        }
+        if (!(destinationColony.getWorld() instanceof net.minecraft.server.level.ServerLevel destinationLevel)) {
+            return reply(context, "Monde de la colonie d'arrivée non chargé.");
+        }
+        VillageEconomy destination = VillageService.getOrCreate(destinationLevel, destinationColony);
+        fr.terresliees.population.Migration decided = new fr.terresliees.population.Migration(data.getCalendarDay(),
+                citizenId, citizen.getName(), economy.getId(), economy.getName(), destination.getId(),
+                destination.getName(), fr.terresliees.population.Migration.Outcome.DECIDED);
+        fr.terresliees.population.Migration done =
+                fr.terresliees.population.MigrationService.carryOut(data, colony, economy, decided);
+        return reply(context, done.citizenName() + " : " + describe(done.outcome()) + " (" + done.toName() + ").");
     }
 
     private static String describe(fr.terresliees.population.Migration.Outcome outcome) {
