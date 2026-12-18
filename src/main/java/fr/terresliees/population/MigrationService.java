@@ -6,6 +6,7 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IVisitorData;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.ModBuildings;
+import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.core.colony.CitizenData;
 import com.minecolonies.core.colony.buildings.modules.TavernBuildingModule;
@@ -176,6 +177,36 @@ public final class MigrationService {
         return newcomer;
     }
 
+    /** The citizen's skill levels, in MineColonies' order, e.g. "Athletics 5, Dexterity 3, ...". */
+    public static String skills(ICitizenData citizen) {
+        StringBuilder text = new StringBuilder();
+        for (Skill skill : Skill.values()) {
+            if (!text.isEmpty()) {
+                text.append(", ");
+            }
+            text.append(skill.name()).append(' ').append(citizen.getCitizenSkillHandler().getLevel(skill));
+        }
+        return text.toString();
+    }
+
+    /**
+     * The newcomer the migrant became in the colony (a visitor or a citizen with its name), or null. Used to check the
+     * copy from the debug command.
+     */
+    public static ICitizenData findNewcomer(IColony colony, String name) {
+        for (var civilian : colony.getVisitorManager().getCivilianDataMap().values()) {
+            if (civilian instanceof ICitizenData data && name.equals(data.getName())) {
+                return data;
+            }
+        }
+        for (ICitizenData citizen : colony.getCitizenManager().getCitizens()) {
+            if (name.equals(citizen.getName())) {
+                return citizen;
+            }
+        }
+        return null;
+    }
+
     /** Name, gender and skills (simple genetics): the migrant stays the same person. */
     private static void copyIdentity(ICitizenData migrant, ICitizenData newcomer) {
         if (migrant instanceof CitizenData data) {
@@ -184,6 +215,13 @@ public final class MigrationService {
         newcomer.setName(migrant.getName());
         newcomer.getCitizenSkillHandler().read(migrant.getCitizenSkillHandler().write());
         newcomer.markDirty(0);
+        String before = skills(migrant);
+        String after = skills(newcomer);
+        if (before.equals(after)) {
+            TerresLiees.LOGGER.info("Migration: skills of {} copied ({})", migrant.getName(), after);
+        } else {
+            TerresLiees.LOGGER.warn("Migration: skills of {} not copied: {} became {}", migrant.getName(), before, after);
+        }
     }
 
     /** Takes the citizen out of its colony without killing it: no grave, no death message. */

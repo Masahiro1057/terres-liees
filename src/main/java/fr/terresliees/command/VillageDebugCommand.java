@@ -1020,9 +1020,21 @@ public final class VillageDebugCommand {
         fr.terresliees.population.Migration decided = new fr.terresliees.population.Migration(data.getCalendarDay(),
                 citizenId, citizen.getName(), economy.getId(), economy.getName(), destination.getId(),
                 destination.getName(), fr.terresliees.population.Migration.Outcome.DECIDED);
+        String skillsBefore = fr.terresliees.population.MigrationService.skills(citizen);
         fr.terresliees.population.Migration done =
                 fr.terresliees.population.MigrationService.carryOut(data, colony, economy, decided);
-        return reply(context, done.citizenName() + " : " + describe(done.outcome()) + " (" + done.toName() + ").");
+        List<String> lines = new ArrayList<>();
+        lines.add(done.citizenName() + " : " + describe(done.outcome()) + " (" + done.toName() + ").");
+        lines.add("Compétences au départ : " + skillsBefore);
+        ICitizenData newcomer = done.outcome() == fr.terresliees.population.Migration.Outcome.TAVERN
+                || done.outcome() == fr.terresliees.population.Migration.Outcome.TOWN_HALL
+                ? fr.terresliees.population.MigrationService.findNewcomer(destinationColony, done.citizenName()) : null;
+        if (newcomer != null) {
+            String skillsAfter = fr.terresliees.population.MigrationService.skills(newcomer);
+            lines.add("Compétences à l'arrivée (n°" + newcomer.getId() + ") : " + skillsAfter);
+            lines.add(skillsAfter.equals(skillsBefore) ? "-> compétences identiques" : "-> ATTENTION : compétences différentes");
+        }
+        return reply(context, String.join("\n", lines));
     }
 
     private static String describe(fr.terresliees.population.Migration.Outcome outcome) {
