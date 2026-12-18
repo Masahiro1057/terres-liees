@@ -43,7 +43,9 @@ public final class PhaseThreeGameTests {
             JournalRules.deliverNews(data, today);
             for (VillageEconomy village : data.getAll()) {
                 village.resetTradeRelationGains();
-                RelationRules.decay(data, village);
+                if (RelationRules.decaysToday(today)) {
+                    RelationRules.decay(data, village);
+                }
             }
             ContractRules.runDay(data, today);
             GovernorDecisions.runDay(data);
@@ -54,7 +56,9 @@ public final class PhaseThreeGameTests {
         check(helper, 1, data.getContracts().size(), "one contract signed by the governors alone");
         check(helper, true, hungry.getStock(BREAD) > 0, "bread delivered: " + hungry.getStock(BREAD));
         check(helper, true, granary.getTreasury() > granaryTreasury, "the granary was paid");
-        check(helper, true, highest > 0, "the relation went up with the trades (highest " + highest + ")");
+        // Decay every 3 days: 6 days of trades minus 2 decays (and no lower than where it started).
+        check(helper, true, highest >= 3, "the relation went up with the trades (highest " + highest + ")");
+        check(helper, 0, lowest, "never below neutral");
         check(helper, hungry.getRelation(granary.getId()), granary.getRelation(hungry.getId()), "same gauge both sides");
         boolean signedInBoth = hungry.getJournal().stream().anyMatch(PhaseThreeGameTests::signature)
                 && granary.getJournal().stream().anyMatch(PhaseThreeGameTests::signature);

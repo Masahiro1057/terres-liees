@@ -583,8 +583,12 @@ public class Config {
             .defineInRange("conflictThreshold", -80, -100, 100);
 
     public static final ModConfigSpec.IntValue RELATION_DECAY_PER_DAY = BUILDER
-            .comment("Each day, every gauge moves back towards 0 (neutral) by this much.")
+            .comment("Every decayIntervalDays days, every gauge moves back towards 0 (neutral) by this much.")
             .defineInRange("decayPerDay", 1, 0, 200);
+
+    public static final ModConfigSpec.IntValue RELATION_DECAY_INTERVAL_DAYS = BUILDER
+            .comment("Gauges move back towards neutral once every this many calendar days (1 = every day).")
+            .defineInRange("decayIntervalDays", 3, 1, 365);
 
     public static final ModConfigSpec.IntValue RELATION_PER_TRADE = BUILDER
             .comment("A trade between two villages that know each other raises their gauge by this much.")

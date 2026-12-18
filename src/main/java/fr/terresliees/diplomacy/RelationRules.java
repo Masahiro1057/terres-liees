@@ -109,6 +109,11 @@ public final class RelationRules {
      * Once a day: every gauge of the village moves back towards 0 (neutral) by relations.decayPerDay. Both villages
      * of a pair apply the same rule to the same value, so they stay equal.
      */
+    /** True on the calendar days when gauges move back towards neutral (every relations.decayIntervalDays days). */
+    public static boolean decaysToday(long calendarDay) {
+        return calendarDay % Config.RELATION_DECAY_INTERVAL_DAYS.getAsInt() == 0;
+    }
+
     public static void decay(VillageEconomy village) {
         decay(null, village);
     }

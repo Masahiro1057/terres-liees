@@ -119,7 +119,9 @@ public final class DailyEconomy {
             });
             for (VillageEconomy economy : data.getAll()) {
                 economy.resetTradeRelationGains(); // new daily cap of relation gains from trades (step 7)
-                RelationRules.decay(data, economy); // relations move back towards neutral (phase 3, step 6)
+                if (RelationRules.decaysToday(today)) { // back towards neutral, every few days (phase 3, step 6)
+                    RelationRules.decay(data, economy);
+                }
                 if (GovernorService.liveOneDay(data, economy, today, random) != null) {
                     successions++;
                 }
