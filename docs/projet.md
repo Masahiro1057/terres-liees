@@ -145,6 +145,15 @@ Principes : tout est en données dans la fiche du village, calculé une fois par
     - Seuil d'activation : départs comme arrivées ne s'activent pour un village qu'une fois qu'il a atteint le rang de hameau (30 habitants, réglable), pour protéger les colonies naissantes.
     - Meilleur accueil : un migrant venant d'un village Terres Liées a bien plus de chances d'être recruté à l'arrivée (coût réduit ou intégration prioritaire s'il y a de la place) que les visiteurs ordinaires de MineColonies.
 11. **Limites de croissance** : rangs selon la population, avec des seuils minimum réglables : hameau à partir de 30 habitants (les migrations s'activent), bourg à partir de 80, ville à partir de 150 ; le plafond d'un rang est le seuil du rang suivant (plafond réglable pour la ville), pour qu'un hameau de 30 habitants puisse accueillir des arrivants. Près du plafond de son rang, le bien-être baisse : cela traduit la saturation des infrastructures du rang. *Le passage d'un rang au suivant (infrastructures nécessaires) est à préciser à l'étape 11.*
+    - **Décidé** (paliers ramenés à 30 / 60 / 100 pour ménager le processeur ; tout est réglable) :
+      - *Avant-poste* (départ) : 0 à 29 habitants, hôtel de ville niveau 1 ; plafond 30.
+      - *Hameau* : dès 30 habitants et hôtel de ville niveau 2 ; plafond 60.
+      - *Bourg* : dès 60 habitants, hôtel de ville niveau 3, comptoir niveau 2 et une auberge ; plafond 100.
+      - *Ville* : dès 100 habitants, hôtel de ville niveau 4, comptoir niveau 3 et entrepôt niveau 4 ; plafond 150 (ou illimité, réglable).
+      - Le **plafond de saturation** dépend seulement des bâtiments construits : un village de 28 habitants qui a déjà son hôtel de ville niveau 2 a un plafond de 60, sans pénalité juste avant d'atteindre 30 habitants.
+      - Le **titre du rang** se débloque quand la population et les bâtiments sont réunis, et ne redescend jamais ; affiché dans `info`, avec un message aux responsables de la colonie.
+      - **Saturation** : dès 90 % du plafond, la jauge logement baisse, jusqu'à −30 points au plafond (réglable).
+      - **Au plafond**, le village refuse les migrants ; les naissances de MineColonies ne sont pas bloquées (seul le bien-être baisse).
 12. **Journaux et messagers** : journal d'événements par village (contrats signés ou rompus, mort d'un gouverneur, migrations, changements de relation), nouvelles retardées selon la distance, consultable au comptoir.
 13. **Contrôle de fin de phase** : vérifier les critères ci-dessous.
 
@@ -171,6 +180,12 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
 
 **Objectif** : les marchandises voyagent réellement, et les villages prennent une forme physique cohérente.
 
+0. **Villages de départ déjà développés** (en tête de phase, pour casser le problème de l'œuf et de la poule : sans eux, tous les villages partent de zéro et s'attendent pour commercer) : 2 ou 3 villages générés au démarrage, au profil équilibré (autosuffisants en nourriture et logements, avec un surplus régulier de matériaux essentiels : bois, planches, pierre, quelques vivres et minerais de base) et à l'échelle modérée pour ne pas écraser la progression du joueur (par exemple 1 bourg vers 30 habitants, proche du seuil migratoire, et 1 ou 2 plus petits de 15 à 25 habitants ; comptoir niveau 1 à 3). Option de configuration pour désactiver la génération (carte vierge). Ces villages sont hors du quota de colonies du joueur : la colonie est créée puis aussitôt abandonnée (une colonie abandonnée continue de vivre, comme Pierrelune sur la copie de test).
+   - **0a, villages virtuels dès le jour 1** : choix des sites sans charger de chunks, avec la hauteur du sol donnée par le générateur de terrain (compatible Tectonic) pour mesurer la pente et chercher un terrain plat et habitable ; distance d'au moins 800 blocs, cible 1 000 à 1 200 (point 8). Le village a tout de suite une population, des productions et des stocks en chiffres, et il commerce.
+   - **0b, matérialisation à l'approche d'un joueur** : les plans sont collés d'un coup avec Structurize (fermes, bûcheron ou carrière, comptoir…, cohérents avec ce que le village vend), les bâtiments enregistrés dans MineColonies et les habitants apparaissent. Aucun chunk n'est forcé à rester chargé : loin du joueur, la simulation quotidienne prend le relais.
+   - **Règle anti-empiètement** : avant de valider un site candidat, vérifier la distance minimale (cercle d'exclusion d'au moins 800 blocs, ou 2 × le rayon maximal d'une colonie MineColonies + 150 à 200 blocs de marge si la taille maximale est agrandie) contre **tous** les villages et colonies existants, colonie du joueur comprise, et pas seulement contre le dernier village placé ; nombre de tentatives limité pour ne jamais bloquer sur un océan ou un grand massif.
+   - **Performances** : au-delà de 40 à 50 villages, étaler le calcul journalier sur plusieurs ticks.
+
 1. Caravanes avec AstikorCarts Redux, marchand + 1 ou 2 gardes selon la valeur.
 2. Routes calculées une fois par A*, gardées en mémoire.
 3. Simulation hors chunks chargés : position calculée selon le temps écoulé, équipage et cargaison sauvegardés, réapparition quand le joueur approche. Ne pas forcer le chargement des chunks.
@@ -178,7 +193,7 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
 5. Attaques de caravanes : blessure ou capture, rançon (payer, sauvetage, abandon).
 6. Ports et bateaux : modèle 3D sans interaction en mer, interaction au port seulement, route maritime A* par l'eau.
 7. Naufrages : risque selon tempête, distance et niveau de navigation du capitaine ; épave réelle avec coffres et noyés ; quête de récupération.
-8. Distance entre villages : 500 à 1 500 blocs, configurable (1 000 à 1 500 avec Tectonic).
+8. Distance entre villages : au moins 800 blocs, cible 1 000 à 1 200 blocs (adaptée à Tectonic), configurable. Voisins connus au départ : rayon de 2 500 à 3 500 blocs, réglable, pour qu'aucun village ne démarre isolé derrière une montagne ou une mer.
 9. **Comptoir de commerce dynamique** :
    - Sans marchand, le comptoir est une grande place centrale vide avec des emplacements marqués : 1 au niveau 1, jusqu'à 8 au niveau 5.
    - Dès qu'un marchand local ou une caravane s'installe, un petit stand de vente apparaît sur un emplacement libre, avec un auvent et des décors adaptés à la ressource vendue ou au village partenaire, puis disparaît à son départ.
