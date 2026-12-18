@@ -995,6 +995,10 @@ public class Config {
             .comment("News never takes more days than this, however far (0 = news arrives at once).")
             .defineInRange("messengerMaxDelayDays", 3, 0, 365);
 
+    public static final ModConfigSpec.BooleanValue JOURNAL_NOTIFY_NEWS = BUILDER
+            .comment("Tell the managers of a colony in the chat when a messenger brings news.")
+            .define("notifyNews", true);
+
     static {
         BUILDER.pop();
     }

@@ -9,6 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import java.util.function.BiConsumer;
+
 /**
  * Journals and messengers (phase 3, step 12). A village writes its own events in its journal at once
  * ({@link VillageEconomy#note}); news of public events (a governor's succession, a new rank) also leaves by messenger
@@ -63,9 +65,18 @@ public final class JournalRules {
 
     /** Every village receives the news that has arrived by today. @return how many pieces of news arrived */
     public static int deliverNews(EconomyData data, long today) {
+        return deliverNews(data, today, (village, news) -> {
+        });
+    }
+
+    /** Same, and calls onArrival for each piece of news that arrived (to tell the colony's managers, step 12b). */
+    public static int deliverNews(EconomyData data, long today, BiConsumer<VillageEconomy, JournalEntry> onArrival) {
         int arrived = 0;
         for (VillageEconomy village : data.getAll()) {
-            arrived += village.deliverNews(today);
+            for (JournalEntry news : village.deliverNews(today)) {
+                onArrival.accept(village, news);
+                arrived++;
+            }
         }
         return arrived;
     }

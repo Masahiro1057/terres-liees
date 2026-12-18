@@ -676,8 +676,8 @@ public class VillageEconomy {
         onChange.run();
     }
 
-    /** Moves the news that has arrived by today into the journal, earliest arrival first. @return how many */
-    public int deliverNews(long today) {
+    /** Moves the news that has arrived by today into the journal, earliest arrival first. @return the news */
+    public List<fr.terresliees.journal.JournalEntry> deliverNews(long today) {
         List<fr.terresliees.journal.JournalEntry> arrived = new ArrayList<>();
         for (fr.terresliees.journal.JournalEntry entry : pendingNews) {
             if (entry.arrivalDay() <= today) {
@@ -685,14 +685,14 @@ public class VillageEconomy {
             }
         }
         if (arrived.isEmpty()) {
-            return 0;
+            return arrived;
         }
         pendingNews.removeAll(arrived);
         arrived.sort(java.util.Comparator.comparingLong(fr.terresliees.journal.JournalEntry::arrivalDay));
         journal.addAll(arrived);
         trim(journal);
         onChange.run();
-        return arrived.size();
+        return arrived;
     }
 
     private static void trim(List<fr.terresliees.journal.JournalEntry> entries) {

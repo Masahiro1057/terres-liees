@@ -108,7 +108,15 @@ public final class DailyEconomy {
         }
         for (int day = 0; day < days; day++) {
             long today = data.nextCalendarDay();
-            fr.terresliees.journal.JournalRules.deliverNews(data, today); // messengers arrive (phase 3, step 12)
+            // Messengers arrive (phase 3, step 12); the managers of a colony hear of it in the chat (step 12b).
+            fr.terresliees.journal.JournalRules.deliverNews(data, today, (village, news) -> {
+                IColony colony = colonies.get(village.getId());
+                if (colony != null && Config.JOURNAL_NOTIFY_NEWS.getAsBoolean()) {
+                    com.minecolonies.api.util.MessageUtils.format(net.minecraft.network.chat.Component.literal(
+                            "[Terres Liées] Un messager arrive à " + village.getName() + " : " + news.text()))
+                            .sendTo(colony).forManagers();
+                }
+            });
             for (VillageEconomy economy : data.getAll()) {
                 economy.resetTradeRelationGains(); // new daily cap of relation gains from trades (step 7)
                 RelationRules.decay(data, economy); // relations move back towards neutral (phase 3, step 6)
