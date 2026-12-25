@@ -113,6 +113,12 @@ public class VillageEconomy {
     private int foodSupplyPercent = 100;
     /** Inhabitants (phase 3, step 8a): the colony's citizens, or set by command for a test village. */
     private int population;
+    /**
+     * Profile of a virtual village (phase 4, step 0a), empty for other villages, and its virtual workers: job -> number
+     * of workers, in the profile's order. A virtual village's population is fixed until it is materialized (step 0b).
+     */
+    private String virtualProfile = "";
+    private final Map<ResourceLocation, Integer> virtualJobs = new LinkedHashMap<>();
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
     private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
@@ -617,6 +623,28 @@ public class VillageEconomy {
         }
     }
 
+    // --- Virtual villages (phase 4, step 0a) ---
+
+    public String getVirtualProfile() {
+        return virtualProfile;
+    }
+
+    /** Read-only view of the virtual workers: job -> number of workers. */
+    public Map<ResourceLocation, Integer> getVirtualJobs() {
+        return Collections.unmodifiableMap(virtualJobs);
+    }
+
+    public void setVirtualProfile(String profile, Map<ResourceLocation, Integer> jobs) {
+        virtualProfile = profile == null ? "" : profile;
+        virtualJobs.clear();
+        jobs.forEach((job, count) -> {
+            if (count > 0) {
+                virtualJobs.put(job, count);
+            }
+        });
+        onChange.run();
+    }
+
     // --- Well-being (phase 3, step 5) ---
 
     /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
@@ -1006,6 +1034,17 @@ public class VillageEconomy {
         tag.put("relations", relationList);
         tag.putBoolean("neighborsDiscovered", neighborsDiscovered);
         tag.putInt("population", population);
+        if (!virtualProfile.isEmpty() || !virtualJobs.isEmpty()) {
+            tag.putString("virtualProfile", virtualProfile);
+            ListTag jobList = new ListTag(); // a list keeps the profile's order
+            virtualJobs.forEach((job, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("job", job.toString());
+                entry.putInt("count", count);
+                jobList.add(entry);
+            });
+            tag.put("virtualJobs", jobList);
+        }
         tag.putInt("producers", producers);
         if (project != null) {
             tag.put("project", project.save());
@@ -1136,6 +1175,14 @@ public class VillageEconomy {
         }
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
         economy.population = tag.getInt("population");
+        economy.virtualProfile = tag.getString("virtualProfile");
+        for (Tag element : tag.getList("virtualJobs", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) element;
+            ResourceLocation job = ResourceLocation.tryParse(entry.getString("job"));
+            if (job != null && entry.getInt("count") > 0) {
+                economy.virtualJobs.put(job, entry.getInt("count"));
+            }
+        }
         economy.producers = tag.getInt("producers");
         economy.project = tag.contains("project") ? Project.load(tag.getCompound("project")) : null;
         economy.foodSupplyPercent = tag.contains("foodSupplyPercent") ? tag.getInt("foodSupplyPercent") : 100;
@@ -1155,7 +1202,7 @@ public class VillageEconomy {
         CompoundTag shortageDaysTag = tag.getCompound("shortageDays");
         shortageDaysTag.getAllKeys().forEach(key -> economy.shortageDays.put(key, shortageDaysTag.getInt(key)));
         // Saved before step 8: test villages are autonomous, colonies belong to players.
-        economy.autonomous = tag.contains("autonomous") ? tag.getBoolean("autonomous") : economy.getId().isTest();
+        economy.autonomous = tag.contains("autonomous") ? tag.getBoolean("autonomous") : !economy.getId().hasColony();
         economy.delegated = tag.getBoolean("delegated");
         if (tag.contains("center")) {
             economy.center = BlockPos.of(tag.getLong("center"));

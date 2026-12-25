@@ -94,7 +94,8 @@ public class Config {
                     "Specialties: " + specialtyNames() + ". Item tags work with items from any mod.")
             .defineListAllowEmpty("specialtyResources",
                     List.of("WOOD=minecraft:logs", "ORE=c:ores", "FISHING=c:foods/raw_fish",
-                            "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels", "FARMING=c:crops"),
+                            "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels", "CONSTRUCTION=c:cobblestones",
+                            "FARMING=c:crops"),
                     () -> "", Config::isSpecialtyResource);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> SPECIALTY_WEIGHTS = BUILDER
@@ -355,7 +356,8 @@ public class Config {
                     "minecolonies:cook=minecraft:salmon>minecraft:cooked_salmon@64",
                     "minecolonies:cook=minecraft:potato>minecraft:baked_potato@64",
                     "minecolonies:cook=#c:crops/wheat*3>minecraft:bread@64",
-                    "minecolonies:baker=#c:crops/wheat*3>minecraft:bread@64"),
+                    "minecolonies:baker=#c:crops/wheat*3>minecraft:bread@64",
+                    "minecolonies:sawmill=#minecraft:logs>minecraft:oak_planks*4@128"),
                     () -> "", Config::isRecipe);
 
     public static final ModConfigSpec.IntValue CRAFTS_PER_WORKER_PER_DAY = BUILDER
@@ -1002,6 +1004,58 @@ public class Config {
     public static final ModConfigSpec.BooleanValue JOURNAL_NOTIFY_NEWS = BUILDER
             .comment("Tell the managers of a colony in the chat when a messenger brings news.")
             .define("notifyNews", true);
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Virtual starting villages (phase 4, step 0a) ---
+
+    static {
+        BUILDER.comment("Starting villages that exist only in numbers (no MineColonies colony yet): they produce, pay,",
+                "consume and trade like other villages run by a governor. Their population is fixed while they are virtual.")
+                .push("virtualVillages");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_PROFILES = BUILDER
+            .comment("Profiles as \"name|population|tradingPostLevel|treasury|job*n,job*n\". Population and trading post",
+                    "level may be ranges (min-max), drawn once at creation. Inhabitants beyond the jobs are children.")
+            .defineListAllowEmpty("profiles", List.of(
+                    "bourg|30-32|2|3000|minecolonies:farmer*5,minecolonies:lumberjack*3,minecolonies:quarrier*2,"
+                            + "minecolonies:fisherman*1,minecolonies:miner*1,minecolonies:sawmill*1,minecolonies:cook*1,"
+                            + "minecolonies:builder*1,minecolonies:knight*2",
+                    "village|15-25|1|1500|minecolonies:farmer*3,minecolonies:lumberjack*2,minecolonies:quarrier*1,"
+                            + "minecolonies:fisherman*1,minecolonies:cook*1,minecolonies:builder*1,minecolonies:knight*1",
+                    "grandbourg|35-50|2-3|5000|minecolonies:farmer*6,minecolonies:lumberjack*4,minecolonies:quarrier*3,"
+                            + "minecolonies:fisherman*2,minecolonies:miner*2,minecolonies:sawmill*1,minecolonies:cook*2,"
+                            + "minecolonies:blacksmith*1,minecolonies:builder*1,minecolonies:knight*3",
+                    "grandvillage|20-30|1-2|2500|minecolonies:farmer*4,minecolonies:lumberjack*2,minecolonies:quarrier*2,"
+                            + "minecolonies:fisherman*1,minecolonies:miner*1,minecolonies:cook*1,minecolonies:builder*1,"
+                            + "minecolonies:knight*1"),
+                    () -> "", obj -> obj instanceof String text && fr.terresliees.virtual.VirtualProfile.parse(text) != null);
+
+    public static final ModConfigSpec.DoubleValue VIRTUAL_TOOL_FACTOR = BUILDER
+            .comment("Tool factor of virtual workers (see production.toolTierMultipliers: 1.0 = stone tools).")
+            .defineInRange("toolFactor", 1.0, 0.0, 10.0);
+
+    public static final ModConfigSpec.IntValue VIRTUAL_STARTING_STOCK_DAYS = BUILDER
+            .comment("A new virtual village starts with this many days of its production in stock.")
+            .defineInRange("startingStockDays", 5, 0, 365);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_BASE_RESOURCES = BUILDER
+            .comment("Natural resources of every virtual village, as \"item=abundance\" (estimated blocks), since its land",
+                    "is not generated yet. The biomes of the site add their resources (resourceAnalysis.biomeResources).")
+            .defineListAllowEmpty("baseResources", List.of("minecraft:oak_log=400", "minecraft:birch_log=150",
+                    "minecraft:cobblestone=400", "minecraft:sand=120", "minecraft:gravel=120", "minecraft:coal_ore=80",
+                    "minecraft:iron_ore=40", "minecraft:copper_ore=40"), () -> "", Config::isJobAmount);
+
+    public static final ModConfigSpec.IntValue VIRTUAL_BIOME_SAMPLE_RADIUS = BUILDER
+            .comment("Radius, in blocks, of the area whose biomes are read around a virtual village (without loading chunks).")
+            .defineInRange("biomeSampleRadius", 48, 0, 256);
+
+    public static final ModConfigSpec.IntValue VIRTUAL_BIOME_SAMPLE_STEP = BUILDER
+            .comment("One biome is read every N blocks in that area.")
+            .defineInRange("biomeSampleStep", 12, 4, 64);
 
     static {
         BUILDER.pop();

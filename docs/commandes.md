@@ -12,7 +12,8 @@ Les commandes `village` s'appliquent à un village, désigné de deux façons :
 | --- | --- |
 | `here` | la colonie MineColonies dans laquelle vous vous trouvez |
 | un numéro positif (`1`, `2`…) | la colonie MineColonies de ce numéro, dans la dimension où vous êtes |
-| un numéro négatif (`-1`, `-2`…) | un village de test (voir plus bas), dans la dimension où vous êtes |
+| un numéro de `-1` à `-999` | un village de test (voir plus bas), dans la dimension où vous êtes |
+| un numéro de `-1000` ou moins | un village virtuel (voir plus bas), dans la dimension où vous êtes |
 
 Utiliser une commande sur une colonie qui n'a pas encore de village économique le crée : nom tiré au hasard, trésor de départ, analyse du terrain.
 
@@ -99,6 +100,19 @@ Villages fictifs, sans colonie MineColonies, pour tester les échanges. Ils ont 
 | `/terresliees testvillage create <nom>` | Crée un village de test avec ce nom. |
 | `/terresliees testvillage list` | Liste les villages de test de la dimension (numéro, nom, trésor). |
 | `/terresliees testvillage remove <numéro>` | Supprime un village de test (numéro négatif). |
+
+## Villages virtuels
+
+Villages de départ qui n'existent encore qu'en chiffres, sans colonie MineColonies (phase 4, étape 0a). Leurs ouvriers sont fictifs, mais ils produisent, sont payés, consomment et commercent comme les autres villages autonomes. Leur population reste fixe tant qu'ils sont virtuels. Ils ont un numéro à partir de `-1000` (`-1000`, `-1001`…) et se désignent comme les autres villages : `/terresliees village -1000 info`.
+
+| Commande | Description |
+| --- | --- |
+| `/terresliees virtual profiles` | Liste les profils de la configuration (habitants, niveau du comptoir, trésor, ouvriers). |
+| `/terresliees virtual create <profil> <x> <z>` | Crée un village virtuel de ce profil, centré en x, z, avec un nom tiré au hasard. La hauteur du sol et les biomes viennent du générateur du monde : aucun chunk n'est chargé. Le village reçoit ses stocks et son trésor de départ, puis rencontre ses voisins proches. |
+| `/terresliees virtual create <profil> <x> <z> <nom>` | Pareil, avec ce nom. |
+| `/terresliees virtual list` | Liste les villages virtuels de la dimension (numéro, nom, profil, habitants, position, trésor). |
+
+Pour supprimer un village virtuel de test : `/terresliees testvillage remove <numéro>`.
 
 ## Commandes de développement
 

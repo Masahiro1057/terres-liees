@@ -87,6 +87,22 @@ public final class DailyEconomy {
             }
             villages++;
         }
+        // Virtual starting villages (phase 4, step 0a): same economy days, with their virtual workers.
+        for (VillageEconomy economy : List.copyOf(EconomyData.get(server).getAll())) {
+            if (!economy.getId().isVirtual()) {
+                continue;
+            }
+            try {
+                crafters.put(economy.getId(), fr.terresliees.virtual.VirtualVillageRules.crafterWorks(economy));
+                for (EconomyDay.Result result : fr.terresliees.virtual.VirtualVillageService.runDays(economy, days)) {
+                    produced += result.unitsProduced();
+                    totalGdp += result.gdp();
+                }
+            } catch (ArithmeticException e) {
+                TerresLiees.LOGGER.error("Amounts of village {} are too large to compute, day skipped", economy.getName());
+            }
+            villages++;
+        }
         // Supply and demand (step 10): every village, test villages included, turns today's sales into demand.
         int smoothingDays = Config.DEMAND_SMOOTHING_DAYS.getAsInt();
         for (VillageEconomy economy : EconomyData.get(server).getAll()) {

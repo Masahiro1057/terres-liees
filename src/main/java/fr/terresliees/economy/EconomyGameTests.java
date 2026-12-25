@@ -890,6 +890,28 @@ public final class EconomyGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY)
+    public static void virtualVillagesAreSaved(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy virtual = data.createVirtualVillage(Level.OVERWORLD);
+        Map<ResourceLocation, Integer> jobs = new java.util.LinkedHashMap<>();
+        jobs.put(ResourceLocation.parse("minecolonies:quarrier"), 2);
+        jobs.put(ResourceLocation.parse("minecolonies:farmer"), 3);
+        jobs.put(ResourceLocation.parse("minecolonies:cook"), 1);
+        virtual.setVirtualProfile("bourg", jobs);
+        VillageEconomy test = data.createTestVillage(Level.OVERWORLD, "Essai");
+        var registries = helper.getLevel().registryAccess();
+        EconomyData loaded = EconomyData.load(data.save(new CompoundTag(), registries), registries);
+        VillageEconomy reloaded = loaded.get(virtual.getId()).orElseThrow();
+        check(helper, "bourg", reloaded.getVirtualProfile(), "profile");
+        check(helper, List.copyOf(jobs.entrySet()), List.copyOf(reloaded.getVirtualJobs().entrySet()), "jobs, in order");
+        check(helper, true, reloaded.isAutonomous(), "autonomous");
+        check(helper, "", loaded.get(test.getId()).orElseThrow().getVirtualProfile(), "no profile");
+        // The next virtual village after loading takes the next free id.
+        check(helper, -1001, loaded.createVirtualVillage(Level.OVERWORLD).getId().colonyId(), "next virtual id");
+        helper.succeed();
+    }
+
     private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
         if (!Objects.equals(expected, actual)) {
             helper.fail(what + ": expected " + expected + ", got " + actual);

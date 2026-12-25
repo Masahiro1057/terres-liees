@@ -245,7 +245,7 @@ public final class MigrationService {
     }
 
     private static IColony colonyOf(VillageId id) {
-        return id.isTest() ? null : IColonyManager.getInstance().getColonyByDimension(id.colonyId(), id.dimension());
+        return !id.hasColony() ? null : IColonyManager.getInstance().getColonyByDimension(id.colonyId(), id.dimension());
     }
 
     private static void report(IColony from, Migration migration) {

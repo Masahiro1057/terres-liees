@@ -129,7 +129,7 @@ public final class GrowthRules {
 
     /** The village's saturation cap (no cap for test villages). */
     public static int cap(VillageEconomy village) {
-        return village.getId().isTest() ? Integer.MAX_VALUE : cap(infrastructureRank(village.getBuildings()));
+        return !village.getId().hasColony() ? Integer.MAX_VALUE : cap(infrastructureRank(village.getBuildings()));
     }
 
     /** True if the village is at its cap and takes no more migrants. */

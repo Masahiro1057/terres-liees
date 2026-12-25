@@ -91,6 +91,20 @@ public final class ResourceAnalyzer {
         return new Result(found, columnsScanned);
     }
 
+    /**
+     * Items a biome gives as resources (config biomeResources), for a site whose chunks are not generated
+     * (virtual villages, phase 4 step 0a).
+     */
+    public static List<ResourceLocation> biomeItems(Holder<Biome> biome) {
+        List<ResourceLocation> items = new ArrayList<>();
+        for (BiomeResource biomeResource : readBiomeResources()) {
+            if (biome.is(biomeResource.biomeTag())) {
+                items.add(biomeResource.item());
+            }
+        }
+        return items;
+    }
+
     /** The item a block gives as a resource, if it has one (some blocks, like fire, have no item). */
     private static Optional<ResourceLocation> itemOf(BlockState state) {
         Item item = state.getBlock().asItem();

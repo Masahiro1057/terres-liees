@@ -64,7 +64,8 @@ public final class MigrationRules {
         int originScore = origin.getWellbeing().score();
         for (VillageId id : origin.getRelations().keySet()) {
             VillageEconomy other = data.get(id).orElse(null);
-            if (other == null || other.getWellbeing() == null
+            if (other == null || id.isVirtual() // no colony to arrive in before step 0b
+                    || other.getWellbeing() == null
                     || other.getPopulation() < Config.MIGRATION_MIN_POPULATION.getAsInt()
                     || GrowthRules.atCap(other)
                     || RelationRules.tradeBlocked(origin, other)

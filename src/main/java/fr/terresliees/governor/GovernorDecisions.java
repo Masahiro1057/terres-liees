@@ -187,7 +187,7 @@ public final class GovernorDecisions {
             // Autonomy or trade (step 9b): a governor (never a player's colony) may rather produce at home; while its
             // project for this need runs, it only buys the gap with a direct order.
             boolean directOnly = false;
-            if (buyer.isAutonomous()) {
+            if (buyer.isAutonomous() && !buyer.getId().isVirtual()) { // a virtual village has no buildings yet
                 String key = need.category().key();
                 if (buyer.getProject() == null) {
                     AutonomyRules.Arbitration arbitration = AutonomyRules.arbitrate(buyer, key, bestSeller != null,

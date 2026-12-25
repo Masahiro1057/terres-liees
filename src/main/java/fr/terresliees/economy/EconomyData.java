@@ -94,6 +94,22 @@ public class EconomyData extends SavedData {
         return economy;
     }
 
+    /**
+     * Creates an empty virtual village (phase 4, step 0a), with no colony yet: it gets the next free virtual id of the
+     * dimension (-1000, -1001...), is run by its governor and has no resources yet (see VirtualVillageService).
+     */
+    public VillageEconomy createVirtualVillage(ResourceKey<Level> dimension) {
+        int lowestId = villages.keySet().stream()
+                .filter(id -> id.dimension().equals(dimension) && id.isVirtual())
+                .mapToInt(VillageId::colonyId)
+                .min()
+                .orElse(VillageId.VIRTUAL_ID_BASE + 1);
+        VillageEconomy economy = getOrCreate(new VillageId(dimension, lowestId - 1));
+        economy.setNaturalResources(Map.of());
+        economy.setAutonomous(true);
+        return economy;
+    }
+
     /** Forgets a village, for example when its colony is deleted. */
     public void remove(VillageId id) {
         if (villages.remove(id) != null) {

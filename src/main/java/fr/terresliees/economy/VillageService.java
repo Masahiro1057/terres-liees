@@ -242,7 +242,7 @@ public final class VillageService {
      */
     public static void notifyProposal(net.minecraft.server.MinecraftServer server, EconomyData data, PendingProposal pending) {
         VillageId id = pending.colony();
-        ServerLevel level = id.isTest() ? null : server.getLevel(id.dimension());
+        ServerLevel level = !id.hasColony() ? null : server.getLevel(id.dimension());
         IColony colony = level == null ? null : IColonyManager.getInstance().getColonyByWorld(id.colonyId(), level);
         if (colony == null) {
             return;

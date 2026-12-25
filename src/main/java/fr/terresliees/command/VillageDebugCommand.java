@@ -118,10 +118,10 @@ public final class VillageDebugCommand {
     private static final DynamicCommandExceptionType UNKNOWN_COLONY = new DynamicCommandExceptionType(
             id -> Component.literal("Aucune colonie n°" + id + " dans cette dimension."));
     private static final DynamicCommandExceptionType UNKNOWN_TEST_VILLAGE = new DynamicCommandExceptionType(
-            id -> Component.literal("Aucun village de test n°" + id + " dans cette dimension "
-                    + "(les colonies ont un numéro positif, les villages de test un numéro négatif)."));
+            id -> Component.literal("Aucun village de test ou virtuel n°" + id + " dans cette dimension "
+                    + "(les colonies ont un numéro positif, les villages de test un numéro de -1 à -999, les villages virtuels -1000 et moins)."));
     private static final SimpleCommandExceptionType TEST_VILLAGE_HAS_NO_COLONY = new SimpleCommandExceptionType(
-            Component.literal("Impossible : un village de test n'a pas de colonie MineColonies."));
+            Component.literal("Impossible : ce village (de test ou virtuel) n'a pas de colonie MineColonies."));
     private static final DynamicCommandExceptionType UNKNOWN_SPECIALTY = new DynamicCommandExceptionType(
             name -> Component.literal("Spécialité inconnue : " + name));
     private static final SimpleCommandExceptionType SAME_VILLAGE = new SimpleCommandExceptionType(
@@ -231,6 +231,22 @@ public final class VillageDebugCommand {
                         .then(addActions(Commands.literal("here"), VillageDebugCommand::villageHere, buildContext))
                         .then(addActions(Commands.argument("villageId", IntegerArgumentType.integer()),
                                 VillageDebugCommand::villageById, buildContext)))
+                .then(Commands.literal("virtual")
+                        .then(Commands.literal("profiles")
+                                .executes(VillageDebugCommand::listVirtualProfiles))
+                        .then(Commands.literal("list")
+                                .executes(VillageDebugCommand::listVirtualVillages))
+                        .then(Commands.literal("create")
+                                .then(Commands.argument("profile", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                fr.terresliees.virtual.VirtualProfile.all().stream()
+                                                        .map(fr.terresliees.virtual.VirtualProfile::name), builder))
+                                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                                .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                        .executes(ctx -> createVirtualVillage(ctx, null))
+                                                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                                                .executes(ctx -> createVirtualVillage(ctx,
+                                                                        StringArgumentType.getString(ctx, "name")))))))))
                 .then(Commands.literal("testvillage")
                         .then(Commands.literal("create")
                                 .executes(ctx -> createTestVillage(ctx, null))
@@ -451,6 +467,13 @@ public final class VillageDebugCommand {
                 + (economy.getLastDecision().isEmpty() ? "" : " ; dernière décision : " + economy.getLastDecision()));
         if (economy.getProject() != null) {
             lines.add("Projet : " + describeProject(economy.getProject()));
+        }
+        if (economy.getId().isVirtual()) {
+            List<String> jobs = new ArrayList<>();
+            economy.getVirtualJobs().forEach((job, count) -> jobs.add(job.getPath() + " x" + count));
+            lines.add("Village virtuel (profil " + economy.getVirtualProfile() + ", pas encore de colonie) : "
+                    + economy.getPopulation() + " habitants fixes ; ouvriers : " + String.join(", ", jobs)
+                    + (economy.getCenter() == null ? "" : " ; centre " + economy.getCenter().toShortString()));
         }
         if (!economy.getCitizenBirthDays().isEmpty()) {
             Map<AgeGroup, Integer> groups = new EnumMap<>(AgeGroup.class);
@@ -979,8 +1002,8 @@ public final class VillageDebugCommand {
         lines.add("=== Croissance de " + economy.getName() + " ===");
         int population = economy.getPopulation();
         lines.add("Rang : " + economy.getRank().frenchName() + " (ne redescend jamais) ; " + population + " habitants");
-        if (economy.getId().isTest()) {
-            lines.add("Village de test : pas de bâtiments, donc pas de plafond.");
+        if (!economy.getId().hasColony()) {
+            lines.add("Village sans colonie (test ou virtuel) : pas de bâtiments, donc pas de plafond.");
         } else {
             List<fr.terresliees.governor.BuildingInfo> buildings = economy.getBuildings();
             fr.terresliees.population.Rank infrastructure = fr.terresliees.population.GrowthRules.infrastructureRank(buildings);
@@ -1033,7 +1056,7 @@ public final class VillageDebugCommand {
             lines.add("Bien-être " + score + "/100 : chance de départ par adulte et par jour " + chance / 100 + "."
                     + String.format("%02d", chance % 100) + " %");
         }
-        IColony colony = economy.getId().isTest() ? null : IColonyManager.getInstance()
+        IColony colony = !economy.getId().hasColony() ? null : IColonyManager.getInstance()
                 .getColonyByDimension(economy.getId().colonyId(), economy.getId().dimension());
         if (colony != null) {
             fr.terresliees.population.MigrationService.Welcome welcome =
@@ -1357,10 +1380,18 @@ public final class VillageDebugCommand {
     private static int showWellbeing(CommandContext<CommandSourceStack> context, VillageResolver resolver)
             throws CommandSyntaxException {
         Target target = resolver.resolve(context);
-        IColony colony = requireColony(target);
         VillageEconomy economy = target.economy();
-        WellbeingRules.Input input = VillageService.wellbeingInput(colony, economy);
-        Wellbeing wellbeing = VillageService.updateWellbeing(colony, economy);
+        WellbeingRules.Input input;
+        Wellbeing wellbeing;
+        if (economy.getId().isVirtual()) { // virtual inhabitants (phase 4, step 0a)
+            input = fr.terresliees.virtual.VirtualVillageRules.wellbeingInput(economy);
+            wellbeing = WellbeingRules.compute(input);
+            economy.setWellbeing(wellbeing);
+        } else {
+            IColony colony = requireColony(target);
+            input = VillageService.wellbeingInput(colony, economy);
+            wellbeing = VillageService.updateWellbeing(colony, economy);
+        }
         List<String> lines = new ArrayList<>();
         lines.add("=== Bien-être de " + economy.getName() + " : " + wellbeing.score() + "/100 ===");
         lines.add(String.format(Locale.ROOT, "Nourriture : %d (satiété moyenne %.1f / 20)", wellbeing.food(),
@@ -1490,6 +1521,55 @@ public final class VillageDebugCommand {
         int number = economy.getId().colonyId();
         return reply(context, "Village de test " + economy.getName() + " créé avec le numéro " + number
                 + " (trésor " + economy.getTreasury() + "). Exemple : /terresliees village " + number + " info");
+    }
+
+    private static final DynamicCommandExceptionType UNKNOWN_PROFILE = new DynamicCommandExceptionType(
+            name -> Component.literal("Profil inconnu : " + name + " (voir /terresliees virtual profiles)"));
+
+    private static int createVirtualVillage(CommandContext<CommandSourceStack> context, String name)
+            throws CommandSyntaxException {
+        String profileName = StringArgumentType.getString(context, "profile");
+        fr.terresliees.virtual.VirtualProfile profile = fr.terresliees.virtual.VirtualProfile.byName(profileName)
+                .orElseThrow(() -> UNKNOWN_PROFILE.create(profileName));
+        ServerLevel level = context.getSource().getLevel();
+        VillageEconomy economy = fr.terresliees.virtual.VirtualVillageService.create(level, profile,
+                IntegerArgumentType.getInteger(context, "x"), IntegerArgumentType.getInteger(context, "z"), name,
+                level.getRandom());
+        int number = economy.getId().colonyId();
+        return reply(context, "Village virtuel " + economy.getName() + " (" + profile.name() + ") créé avec le numéro "
+                + number + " en " + economy.getCenter().toShortString() + " : " + economy.getPopulation()
+                + " habitants, comptoir niveau " + economy.getTradingPostLevel() + ", spécialité "
+                + economy.getSpecialty() + ", " + economy.getRelations().size() + " village(s) connu(s). Exemple : "
+                + "/terresliees village " + number + " info");
+    }
+
+    private static int listVirtualVillages(CommandContext<CommandSourceStack> context) {
+        ServerLevel level = context.getSource().getLevel();
+        List<String> lines = new ArrayList<>();
+        EconomyData.get(level.getServer()).getAll().stream()
+                .filter(economy -> economy.getId().isVirtual() && economy.getId().dimension().equals(level.dimension()))
+                .forEach(economy -> lines.add("  " + economy.getId().colonyId() + " : " + economy.getName() + " ("
+                        + economy.getVirtualProfile() + ", " + economy.getPopulation() + " hab.) en "
+                        + (economy.getCenter() == null ? "?" : economy.getCenter().toShortString())
+                        + ", trésor " + economy.getTreasury()));
+        String header = "=== Villages virtuels de cette dimension : " + lines.size() + " ===";
+        context.getSource().sendSuccess(() -> Component.literal(header
+                + (lines.isEmpty() ? "" : "\n" + String.join("\n", lines))), false);
+        return lines.size();
+    }
+
+    private static int listVirtualProfiles(CommandContext<CommandSourceStack> context) {
+        List<String> lines = new ArrayList<>();
+        for (fr.terresliees.virtual.VirtualProfile profile : fr.terresliees.virtual.VirtualProfile.all()) {
+            List<String> jobs = new ArrayList<>();
+            profile.jobs().forEach((job, count) -> jobs.add(job.getPath() + " x" + count));
+            lines.add("  " + profile.name() + " : " + profile.minPopulation() + "-" + profile.maxPopulation()
+                    + " habitants, comptoir " + profile.minTradingPost() + "-" + profile.maxTradingPost()
+                    + ", trésor " + profile.treasury() + " ; " + String.join(", ", jobs));
+        }
+        context.getSource().sendSuccess(() -> Component.literal("=== Profils de villages virtuels ===\n"
+                + String.join("\n", lines)), false);
+        return lines.size();
     }
 
     private static int listTestVillages(CommandContext<CommandSourceStack> context) {
