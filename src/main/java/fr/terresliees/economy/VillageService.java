@@ -313,7 +313,8 @@ public final class VillageService {
         // A village run by its governor lives on its virtual stock: a shortage lowers its food gauge (step 9a).
         // A player's colony eats for real: only its citizens' saturation counts, no false famine.
         return new WellbeingRules.Input(citizens, adults, housed, employed, saturation, sick, guards,
-                economy.getLastDaySalariesPaid(), economy.isAutonomous() ? economy.getFoodSupplyPercent() : 100);
+                economy.getLastDaySalariesPaid(), economy.isAutonomous()
+                ? fr.terresliees.population.FoodVariety.gaugeLimit(economy) : 100);
     }
 
     /** Computes and stores the village's well-being (phase 3, step 5); run once a day, after the pay day. */

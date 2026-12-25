@@ -58,7 +58,8 @@ public final class WellbeingRules {
 
     /**
      * Average saturation compared with production.wellFedSaturation, no higher than the share of the day's food
-     * consumption that was in stock (foodSupplyPercent, phase 3 step 9a). No citizen: 100.
+     * consumption that was in stock (phase 3 step 9a) and what the variety of the meals allows (FoodVariety), both in
+     * foodSupplyPercent. No citizen: 100.
      */
     static int foodGauge(Input input) {
         if (input.citizens() == 0) {

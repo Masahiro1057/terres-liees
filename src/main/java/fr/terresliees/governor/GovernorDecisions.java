@@ -12,6 +12,7 @@ import fr.terresliees.economy.PriceRules;
 import fr.terresliees.economy.ValueRules;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageId;
+import fr.terresliees.population.FoodVariety;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Daily decisions of the governors of autonomous villages (phase 3, step 8b): scores, not a real AI. Each day each
@@ -160,6 +162,10 @@ public final class GovernorDecisions {
             return null;
         }
         if (governor.priority() == Priority.WEALTH && !lacksSomething(data, village)) {
+            Proposal variety = keenOnVariety(village) ? varietyPurchase(data, village, includePlayers) : null;
+            if (variety != null) {
+                return variety; // now and then; selling first every day, it would never happen
+            }
             Proposal sale = bestSale(data, village, includePlayers);
             return sale != null ? sale : bestPurchase(data, village, includePlayers);
         }
@@ -181,22 +187,37 @@ public final class GovernorDecisions {
             needs.sort(Comparator.comparing(need -> !(need.category().equals(food)
                     && missingShare(need) * 100 >= Config.DECISION_FOOD_FIRST_PERCENT.getAsInt())));
         }
-        for (NeedsRules.Need need : needs) {
-            VillageEconomy bestSeller = null;
-            ResourceLocation bestResource = null;
-            long bestScore = Long.MIN_VALUE;
-            for (VillageEconomy seller : partners(data, buyer, includePlayers)) {
-                ResourceLocation resource = largestSurplusIn(data, seller, need.category());
-                if (resource == null) {
-                    continue;
-                }
-                long score = score(data, buyer, seller, resource, true);
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestSeller = seller;
-                    bestResource = resource;
+        // Food variety comes after the real needs; keen governors put it before the comfort materials of virtual villages
+        // (stone, planks, coal), but never before food that really runs low.
+        int varietyAt = needs.size();
+        List<String> basics = NeedsRules.categories().stream().map(NeedsRules.NeedCategory::key).toList();
+        if (keenOnVariety(buyer) && !basics.isEmpty()) {
+            for (int i = needs.size() - 1; i >= 0; i--) {
+                if (!basics.contains(needs.get(i).category().key())) {
+                    varietyAt = i;
                 }
             }
+            for (int i = varietyAt; i < needs.size(); i++) {
+                if (needs.get(i).category().key().equals(basics.get(0))
+                        && missingShare(needs.get(i)) * 100 >= Config.DECISION_FOOD_FIRST_PERCENT.getAsInt()) {
+                    varietyAt = i + 1;
+                }
+            }
+        }
+        for (int i = 0; i <= needs.size(); i++) {
+            if (i == varietyAt) {
+                Proposal variety = varietyPurchase(data, buyer, includePlayers);
+                if (variety != null) {
+                    return variety;
+                }
+            }
+            if (i == needs.size()) {
+                break;
+            }
+            NeedsRules.Need need = needs.get(i);
+            Offer offer = bestOffer(data, buyer, need.category()::matches, includePlayers);
+            VillageEconomy bestSeller = offer == null ? null : offer.seller();
+            ResourceLocation bestResource = offer == null ? null : offer.resource();
             // Autonomy or trade (step 9b): a governor (never a player's colony) may rather produce at home; while its
             // project for this need runs, it only buys the gap with a direct order.
             boolean directOnly = false;
@@ -218,6 +239,52 @@ public final class GovernorDecisions {
             }
             if (bestSeller != null) {
                 Proposal proposal = plan(data, buyer, bestSeller, buyer, bestResource, need.toBuy(), directOnly);
+                if (proposal != null) {
+                    return proposal;
+                }
+            }
+        }
+        return null;
+    }
+
+    private record Offer(VillageEconomy seller, ResourceLocation resource) {
+    }
+
+    /** The partner with the best score among those that can spare a matching resource, or null. */
+    private static Offer bestOffer(EconomyData data, VillageEconomy buyer, Predicate<ResourceLocation> wanted,
+                                   boolean includePlayers) {
+        Offer best = null;
+        long bestScore = Long.MIN_VALUE;
+        for (VillageEconomy seller : partners(data, buyer, includePlayers)) {
+            ResourceLocation resource = largestSurplusIn(data, seller, wanted);
+            if (resource == null) {
+                continue;
+            }
+            long score = score(data, buyer, seller, resource, true);
+            if (score > bestScore) {
+                bestScore = score;
+                best = new Offer(seller, resource);
+            }
+        }
+        return best;
+    }
+
+    /** Well-being governors and developed villages (config foodVariety.keenPopulation) care more about varied meals. */
+    static boolean keenOnVariety(VillageEconomy village) {
+        return village.getGovernor().priority() == Priority.WELLBEING
+                || village.getPopulation() >= Config.VARIETY_KEEN_POPULATION.getAsInt();
+    }
+
+    /** A small direct order for the first food family the village lacks and a partner can spare, or null. */
+    private static Proposal varietyPurchase(EconomyData data, VillageEconomy buyer, boolean includePlayers) {
+        long budget = FoodVariety.budget(buyer);
+        for (FoodVariety.Want want : budget <= 0 ? List.<FoodVariety.Want>of() : FoodVariety.wants(data, buyer)) {
+            Offer offer = bestOffer(data, buyer, item -> NeedsRules.isFood(item)
+                    && want.family().equals(FoodVariety.familyOf(item)), includePlayers);
+            if (offer != null) {
+                long affordable = budget / Math.max(1, negotiatedPrice(offer.seller(), offer.resource()));
+                Proposal proposal = plan(data, buyer, offer.seller(), buyer, offer.resource(),
+                        Math.min(want.toBuy(), affordable), true);
                 if (proposal != null) {
                     return proposal;
                 }
@@ -338,11 +405,11 @@ public final class GovernorDecisions {
         return !isCautious(village) || village.getRelation(other.getId()) >= 0;
     }
 
-    private static ResourceLocation largestSurplusIn(EconomyData data, VillageEconomy village, NeedsRules.NeedCategory category) {
+    private static ResourceLocation largestSurplusIn(EconomyData data, VillageEconomy village, Predicate<ResourceLocation> category) {
         ResourceLocation best = null;
         long bestSurplus = 0;
         for (Map.Entry<ResourceLocation, Long> surplus : NeedsRules.surpluses(data, village).entrySet()) {
-            if (category.matches(surplus.getKey()) && surplus.getValue() > bestSurplus) {
+            if (category.test(surplus.getKey()) && surplus.getValue() > bestSurplus) {
                 best = surplus.getKey();
                 bestSurplus = surplus.getValue();
             }

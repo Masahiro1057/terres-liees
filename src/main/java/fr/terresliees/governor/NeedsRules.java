@@ -6,6 +6,7 @@ import fr.terresliees.contract.ContractRules;
 import fr.terresliees.contract.ContractType;
 import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.VillageEconomy;
+import fr.terresliees.population.FoodVariety;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Needs and surpluses of a village (phase 3, step 8a), what governors decide from (step 8b). A need is a category of
@@ -166,6 +168,7 @@ public final class NeedsRules {
         if (!isNeed) {
             free -= reserve(village, stock);
         }
+        free = Math.min(free, FoodVariety.spare(data, village, resource)); // a few days of each food family stay home
         return Math.max(0, free);
     }
 
@@ -185,15 +188,19 @@ public final class NeedsRules {
 
     /** Units of the category the village's current contracts still have to deliver to it. */
     private static long incomingOf(EconomyData data, VillageEconomy village, NeedCategory category) {
+        return incomingOf(data, village, category::matches);
+    }
+
+    public static long incomingOf(EconomyData data, VillageEconomy village, Predicate<ResourceLocation> category) {
         long incoming = 0;
         for (Contract contract : data.getContracts()) {
             long remainingDays = contract.durationDays() - contract.daysDone();
-            if (contract.buyer().equals(village.getId()) && category.matches(contract.resource())) {
+            if (contract.buyer().equals(village.getId()) && category.test(contract.resource())) {
                 incoming += contract.type() == ContractType.DIRECT ? contract.amount() - contract.delivered()
                         : contract.amount() * remainingDays;
             }
             if (contract.isMutual() && contract.seller().equals(village.getId())
-                    && category.matches(contract.counterResource())) {
+                    && category.test(contract.counterResource())) {
                 incoming += contract.counterAmount() * remainingDays;
             }
         }

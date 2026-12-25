@@ -17,6 +17,7 @@ import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageId;
 import fr.terresliees.economy.VillageService;
 import fr.terresliees.governor.NeedsRules;
+import fr.terresliees.population.FoodVariety;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
@@ -298,6 +299,29 @@ public final class StartingVillages {
                         .min(Comparator.comparingDouble(other -> other.getCenter().distSqr(village.getCenter())))
                         .ifPresent(other -> RelationRules.meet(village, other));
             }
+            // Same for the food families it does not make (population.FoodVariety).
+            for (FoodVariety.Family family : FoodVariety.families()) {
+                if (FoodVariety.dailyShare(village) <= 0 || !lacks(village, family, farmingPercent)
+                        || far.stream().anyMatch(other -> village.knows(other.getId()) && sells(other, family, farmingPercent))) {
+                    continue;
+                }
+                far.stream().filter(other -> other != village && sells(other, family, farmingPercent))
+                        .min(Comparator.comparingDouble(other -> other.getCenter().distSqr(village.getCenter())))
+                        .ifPresent(other -> RelationRules.meet(village, other));
+            }
         }
+    }
+
+    private static boolean lacks(VillageEconomy village, FoodVariety.Family family,
+                                 java.util.function.ToIntFunction<VillageEconomy> farmingPercent) {
+        return FoodVariety.dailySupply(village, family, farmingPercent.applyAsInt(village)) < FoodVariety.dailyShare(village);
+    }
+
+    /** Makes clearly more of the family than its own share (virtualVillages.specialization.supplierPercent). */
+    private static boolean sells(VillageEconomy village, FoodVariety.Family family,
+                                 java.util.function.ToIntFunction<VillageEconomy> farmingPercent) {
+        double share = FoodVariety.dailyShare(village);
+        return share > 0 && FoodVariety.dailySupply(village, family, farmingPercent.applyAsInt(village)) 
+                >= share * Config.VIRTUAL_SUPPLIER_PERCENT.getAsInt() / 100;
     }
 }

@@ -482,6 +482,7 @@ public final class VillageDebugCommand {
                 + (economy.getSiteBiome().isEmpty() ? "" : " (" + economy.getSiteBiome() + ")")
                 + ", production agricole " + economy.getFarmingPercent() + " %"
                 + (economy.getWinterReserve() > 0 ? ", réserve d'hiver visée " + economy.getWinterReserve() : ""));
+        lines.add(describeVariety(economy));
         lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
         lines.add("Direction : " + (economy.isAutonomous() ? "autonome (le gouverneur décide)"
                 : economy.isDelegated() ? "colonie de joueur, bras droit délégué (il décide seul)"
@@ -1190,11 +1191,29 @@ public final class VillageDebugCommand {
         lines.add("Nourriture disponible le dernier jour : " + economy.getFoodSupplyPercent() + " %"
                 + (economy.isAutonomous() ? "" : " (colonie de joueur : consomme seulement quand la colonie est inactive,"
                 + " sans effet sur le bien-être)"));
+        lines.add(describeVariety(economy));
         Map<ResourceLocation, Long> surpluses = NeedsRules.surpluses(data, economy);
         lines.add("Surplus vendables : " + (surpluses.isEmpty() ? "aucun" : ""));
         surpluses.forEach((resource, amount) -> lines.add("  - " + resource + " : " + amount));
         context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
         return surpluses.size();
+    }
+
+    /** Food families eaten lately and in stock, and the cap they put on the food gauge. */
+    private static String describeVariety(VillageEconomy economy) {
+        List<fr.terresliees.population.FoodVariety.Family> families = fr.terresliees.population.FoodVariety.families();
+        if (families.isEmpty()) {
+            return "Variété des repas : désactivée";
+        }
+        List<String> recent = fr.terresliees.population.FoodVariety.recentFamilies(economy);
+        List<String> parts = new ArrayList<>();
+        for (fr.terresliees.population.FoodVariety.Family family : families) {
+            parts.add(family.name() + (recent.contains(family.name()) ? " mangés" : " ABSENTS") + " (stock "
+                    + fr.terresliees.population.FoodVariety.stockOf(economy, family) + ")");
+        }
+        return "Variété des repas (" + Config.VARIETY_WINDOW_DAYS.getAsInt() + " derniers jours) : " + recent.size() + "/"
+                + families.size() + " familles, " + String.join(", ", parts)
+                + (economy.isAutonomous() ? " ; jauge nourriture au plus " + fr.terresliees.population.FoodVariety.cap(economy) : "");
     }
 
     /** Thousandths as a decimal number, e.g. 2500 -> "2.5". */

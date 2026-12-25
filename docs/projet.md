@@ -225,6 +225,13 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
      - Les gouverneurs font une réserve de nourriture en été et en automne, pour 24 jours d'hiver ; en climat chaud, aucune.
      - Dans un monde à saisons, les nouveaux villages gardent plus de paysans (part de nourriture tenue en moyenne sur l'année, plus 15 % de marge). Des villages créés avant l'ajout de Serene Seasons n'ont pas cette adaptation et peuvent manquer de nourriture en fin d'hiver.
      - Facteurs par saison (tempéré 100/120/75/30 %, froid 90/110/60/10 %, chaud 100 %) et jours de réserve d'hiver dans la configuration ; Serene Seasons et GlitchCore en `compileOnly`/`localRuntime` derrière `-PavecSaisons`, dépendance `optional`. Compatibilité optionnelle avec Serene Seasons, pour moduler la production agricole des villages virtuels et hors chunks selon la saison et le climat du biome (pas d'hiver au désert). D'ici là, garder la production par biome facile à moduler. Voir aussi la production agricole saisonnière, dans la phase du climat.
+   - **Diversité alimentaire, étape C, avant la 0b** (✅) :
+     - Trois familles réglables : céréales, légumes et fruits, viande et poisson. La barre de faim du joueur et les habitants des colonies chargées ne sont pas concernés.
+     - Un repas garde la même quantité totale, mais chaque famille en stock en fournit au moins 15 %. Une famille compte si elle a été mangée dans les 7 derniers jours.
+     - Jauge nourriture des villages autonomes plafonnée à 78, 90 ou 100 avec 1, 2 ou 3 familles. Ce n'est pas une famine : la production ne baisse pas.
+     - Les gouverneurs achètent un petit lot de la famille qui va manquer, après les vrais besoins (avant pierre, planches et charbon pour la priorité bien-être et à partir de 30 habitants), et seulement avec la part du trésor au-dessus de 60 par habitant. Un village garde 5 jours de chaque famille avant de vendre.
+     - Éleveur (`cowboy`) : 4 blés donnent 2 bœufs, seulement si le village a toute la nourriture qu'il vise, réserve d'hiver comprise. Dans les nouveaux villages agricoles, 15 % des paysans deviennent éleveurs. Chaque village lointain connaît un vendeur des familles qui lui manquent, s'il en existe un.
+     - Essais de 192 jours avec et sans saisons : nourriture à 100 %, aucun trésor vidé.
    - **Règle anti-empiètement** : avant de valider un site candidat, vérifier la distance minimale (cercle d'exclusion d'au moins 800 blocs, ou 2 × le rayon maximal d'une colonie MineColonies + 150 à 200 blocs de marge si la taille maximale est agrandie) contre **tous** les villages et colonies existants, colonie du joueur comprise, et pas seulement contre le dernier village placé ; nombre de tentatives limité pour ne jamais bloquer sur un océan ou un grand massif.
    - **Performances** : au-delà de 40 à 50 villages, étaler le calcul journalier sur plusieurs ticks.
 
@@ -243,6 +250,11 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
    - **Interface du comptoir** : le comptoir gère exclusivement les contrats sur le long terme (contrats continus et échanges mutuels, qui occupent une place de marchand). Les commandes directes (*one-shot*) n'y apparaissent pas : elles passent par le bras droit (ou le sous-onglet *Commerce & Contrats* de l'interface « Terres Liées », point 15).
    - **Stands thématiques** : l'apparence du stand suit le contrat actif : boucherie pour la viande, maraîcher pour les légumes et le blé, matériaux pour le bois et la pierre, ou drapeau et couleurs du village partenaire pour un contrat de plusieurs ressources.
    - **Achats directs au stand et transport visuel** : quand un restaurant ou un artisan (par exemple le boulanger) manque d'un ingrédient que la colonie ne produit pas, ou qui est hors saison, et qu'un contrat actif le fournit, il peut l'acheter directement au stand (la quantité est prise sur le quota du contrat). Il rentre à sa cabane en portant à deux mains un modèle 3D (modèles Blockbench génériques : sac de grain, caisse de maraîcher, paquet de viande, fagot), avec une sécurité anti-blocage.
+   - **Nomenclature des modèles Blockbench** (en cours de réalisation ; Java Block/Item 16×16, sauf mention contraire) :
+     - *4 colis portés à deux mains, réutilisés sur les stands* : `grain_sack`, `produce_crate`, `meat_bundle`, `material_bundle`.
+     - *Décors 1×1 des stands thématiques* : `butcher_block`, `market_scale`, `crate_stack`.
+     - *Bras droit* : galerie de 4 à 6 textures de villageois 2D (`.png` 64×64).
+     - *Plus tard, gros contrats (comptoir niveau 4-5)* : `caravan_cart` (Modded Entity).
    - **Caravanes physiques hybrides** : le trajet est chronométré hors champ (aucun calcul lourd, zéro lag). Dès que les chunks sont chargés, la caravane apparaît physiquement en bordure de colonie et va jusqu'au comptoir : marchand aux couleurs de son village, 1 ou 2 mules bâtées, ou un chariot modélisé pour les gros contrats (comptoir niveau 4-5), et une escorte éventuelle (voir points 1 et 3).
 10. **Découplage logistique** : le comptoir (niveaux 1 à 5) reste la place commerciale centrale, pour le marché local et les caravanes terrestres. Le port maritime (bateaux) et la gare ferroviaire (trains) sont des bâtiments logistiques séparés qui alimentent le comptoir, selon la géographie du village (un village côtier aura un port, un village relié au réseau ferré une gare).
 11. **Urbanisme par quartiers des villages autonomes (IA)** : zonage fonctionnel décidé à la fondation, selon le relief et les biomes proches.
@@ -323,7 +335,12 @@ Fréquence : toutes les décisions de cette phase (gouverneurs, relations, migra
 2. Trains de voyageurs et de marchandises, jauge d'attrait touristique.
 3. Dragons d'Ice and Fire, œufs de dissuasion, maîtres dragons (joueurs uniquement).
 4. Village des Myrmex (origine rare, tactiques souterraines).
-5. Dialogues des villageois : répliques à trous + mémoire, puis option IA locale (Ollama sur un PC du réseau, répliques de secours).
+5. Dialogues des villageois : répliques à trous + mémoire, puis module IA et voix externe (**optionnel, en fin de feuille de route, après le bras droit physique**) :
+   - **Architecture externe, sans lag** : aucun modèle d'IA en Java. Le mod échange en HTTP / JSON asynchrone avec une passerelle Python sur un second PC local (Ollama, llama.cpp ou API compatible). Réglages : URL ou IP, modèle, marche/arrêt. Si le serveur externe est éteint, retour silencieux aux répliques scriptées.
+   - **Proximité (KV-cache)** : à l'approche d'un village, envoi en arrière-plan du contexte commun (nom, rang, saison, bien-être, pénuries et surplus, contrats, journal, gouverneur) ; à l'interaction, ajout de la fiche vivante du PNJ.
+   - **Mémoire à la demande** : mémoire persistante, dans un dossier par village, seulement pour les personnages clés (bras droit, gouverneurs, marchands) et les habitants déjà rencontrés.
+   - **Voix** : appuyer pour parler (touche dédiée) ou saisie rapide sans micro ; reconnaissance vocale rapide (Faster-Whisper), réponse courte du modèle en streaming (1 à 3 phrases), synthèse (Piper ou Kokoro) jouée en audio 3D OpenAL à la position du PNJ. Profils vocaux selon le genre, la tranche d'âge et le rôle.
+   - **Bulle optionnelle** (réglage client) : bulle style parchemin au-dessus du PNJ, avec trois modes : *Voix seule*, *Voix + bulle*, *Bulle seule*. **Jamais dans le chat.** Coupure propre si le joueur s'éloigne.
 
 ### Plus tard (phase à définir)
 

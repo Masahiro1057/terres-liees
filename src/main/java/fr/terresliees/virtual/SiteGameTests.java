@@ -335,6 +335,20 @@ public final class SiteGameTests {
             StartingVillages.link(null, List.of(), row, village -> percent);
             check(helper, percent == 50, row.get(0).knows(row.get(3).getId()), "seller known with harvests at " + percent + " %");
         }
+        // Villages that grow all their food but no meat know the far herders.
+        EconomyData families = new EconomyData();
+        List<VillageEconomy> herding = List.of(at(families, 4000, 0), at(families, 5000, 0), at(families, 6000, 0), at(families, 60_000, 0));
+        for (VillageEconomy village : herding) {
+            village.setPopulation(20);
+            village.setNaturalResources(Map.of(wheat, 100L, ResourceLocation.parse("minecraft:carrot"), 100L));
+            Map<ResourceLocation, Integer> jobs = new java.util.LinkedHashMap<>(Map.of(ResourceLocation.parse("minecolonies:farmer"), 5));
+            if (village == herding.get(3)) {
+                jobs.put(ResourceLocation.parse("minecolonies:cowboy"), 1);
+            }
+            village.setVirtualProfile("essai", jobs);
+        }
+        StartingVillages.link(null, List.of(), herding, village -> 100);
+        check(helper, true, herding.get(0).knows(herding.get(3).getId()), "knows the herder");
         check(helper, true, StartingVillages.ownedByPlayer("Alex"), "a player's colony");
         check(helper, false, StartingVillages.ownedByPlayer("[abandoned]"), "an abandoned colony");
         helper.succeed();

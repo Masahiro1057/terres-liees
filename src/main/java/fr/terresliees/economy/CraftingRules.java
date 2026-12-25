@@ -3,9 +3,11 @@ package fr.terresliees.economy;
 import fr.terresliees.Config;
 import fr.terresliees.contract.ContractRules;
 import fr.terresliees.governor.NeedsRules;
+import fr.terresliees.population.FoodVariety;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -108,7 +110,11 @@ public final class CraftingRules {
     public static Map<ResourceLocation, Long> craftDay(EconomyData data, VillageEconomy village, List<CrafterWork> crafters) {
         List<Recipe> all = recipes();
         Map<ResourceLocation, Long> made = new LinkedHashMap<>();
+        Set<String> herders = new HashSet<>(Config.HERDER_JOBS.get());
         for (CrafterWork crafter : crafters) {
+            if (herders.contains(crafter.job().toString()) && !FoodVariety.mayRaiseAnimals(village)) {
+                continue; // no animals while the village's own food or winter reserve is short
+            }
             List<Recipe> recipes = all.stream().filter(recipe -> recipe.job().equals(crafter.job())).toList();
             int next = 0;
             int failedInARow = 0;

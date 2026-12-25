@@ -8,12 +8,14 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Daily consumption (phase 3, step 9a): each calendar day a village uses up, from its virtual stock, a quantity per
  * inhabitant of each needs.consumptionPerInhabitant category (food, logs) and per producing worker of each
  * needs.consumptionPerProducer category (tool wear). Rates have decimals: the thousandths that do not make a whole
- * unit are carried to the next day, so no unit is lost or invented. Within a category the largest stock goes first.
+ * unit are carried to the next day, so no unit is lost or invented. Within a category the largest stock goes first;
+ * meals are first shared between food families (FoodVariety).
  * What is missing is recorded (shortage, days in a row); the share of food that was in stock lowers the food gauge of
  * an autonomous village. Physical items are never touched: the virtual stock is the economy's own layer.
  * <p>
@@ -77,7 +79,9 @@ public final class ConsumptionRules {
             long due = milli / 1000;
             // food already handed to hungry workers as real items (step 9c-2) was taken from this stock: it counts
             long handed = first && !rate.perProducer() ? Math.min(due, village.takePhysicalFood()) : 0;
-            long consumed = handed + take(village, rate.category(), due - handed);
+            boolean food = first && !rate.perProducer();
+            long consumed = handed + (food ? FoodVariety.eat(village, rate.category(), due - handed)
+                    : take(village, rate.category(), due - handed));
             long missing = due - consumed;
             village.recordConsumption(key, milli % 1000, missing);
             if (first && !rate.perProducer()) {
@@ -91,9 +95,13 @@ public final class ConsumptionRules {
 
     /** Removes up to amount units of the category from the stock, largest stock first; returns what was removed. */
     static long take(VillageEconomy village, NeedsRules.NeedCategory category, long amount) {
+        return take(village, category::matches, amount);
+    }
+
+    static long take(VillageEconomy village, Predicate<ResourceLocation> category, long amount) {
         List<Map.Entry<ResourceLocation, Long>> stocks = new ArrayList<>();
         for (Map.Entry<ResourceLocation, Long> stock : village.getStocks().entrySet()) {
-            if (stock.getValue() > 0 && category.matches(stock.getKey())) {
+            if (stock.getValue() > 0 && category.test(stock.getKey())) {
                 stocks.add(Map.entry(stock.getKey(), stock.getValue()));
             }
         }

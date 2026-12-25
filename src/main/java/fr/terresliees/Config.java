@@ -261,6 +261,7 @@ public class Config {
                             "#c:ores/coal=4", "#c:ores=5", "#minecraft:logs=2", "#c:foods/raw_fish=3",
                             "#c:sands=1", "#c:gravels=1",
                             "#c:crops/wheat=1", "#c:crops=2", "#c:foods/bread=4", "#c:foods/cooked_fish=5",
+                            "#c:foods/raw_meat=4", "#c:foods/cooked_meat=6",
                             "minecraft:baked_potato=3", "minecraft:iron_pickaxe=27", "minecraft:iron_axe=27",
                             "minecraft:iron_shovel=11", "minecraft:iron_hoe=19"),
                     () -> "", Config::isBaseValue);
@@ -357,7 +358,8 @@ public class Config {
                     "minecolonies:cook=minecraft:potato>minecraft:baked_potato@64",
                     "minecolonies:cook=#c:crops/wheat*3>minecraft:bread@64",
                     "minecolonies:baker=#c:crops/wheat*3>minecraft:bread@64",
-                    "minecolonies:sawmill=#minecraft:logs>minecraft:oak_planks*4@128"),
+                    "minecolonies:sawmill=#minecraft:logs>minecraft:oak_planks*4@128",
+                    "minecolonies:cowboy=#c:crops/wheat*4>minecraft:beef*2@64"),
                     () -> "", Config::isRecipe);
 
     public static final ModConfigSpec.IntValue CRAFTS_PER_WORKER_PER_DAY = BUILDER
@@ -1112,6 +1114,7 @@ public class Config {
                     "FARMING|minecolonies:quarrier>minecolonies:farmer=100",
                     "FARMING|minecolonies:sawmill>minecolonies:farmer=100",
                     "FARMING|minecolonies:miner>minecolonies:farmer=50",
+                    "FARMING|minecolonies:farmer>minecolonies:cowboy=15",
                     "ORE|minecolonies:sawmill>minecolonies:miner=100"),
                     () -> "", obj -> obj instanceof String text
                             && fr.terresliees.virtual.VirtualSpecialization.JobMove.parse(text) != null);
@@ -1263,6 +1266,66 @@ public class Config {
     static {
         BUILDER.pop();
     }
+
+    static {
+        BUILDER.pop();
+    }
+
+    // --- Food variety (before phase 4, step 0b) ---
+
+    static {
+        BUILDER.comment("Food variety of villages. A monotonous diet feeds: it only caps the food gauge of villages run by a",
+                "governor. The player's hunger and the citizens of loaded colonies are not concerned.").push("foodVariety");
+    }
+
+    public static final ModConfigSpec.BooleanValue VARIETY_ENABLED = BUILDER
+            .comment("False: only the quantity of food counts.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> FOOD_FAMILIES = BUILDER
+            .comment("Food families, as \"name|item,#tag,...\"; a food belongs to the first that matches. Other foods feed, but do",
+                    "not count for variety. The names are saved: a renamed family is forgotten for a few days.")
+            .defineListAllowEmpty("families", List.of(
+                    "céréales|#c:foods/bread,#c:foods/cookie,minecolonies:cooked_rice,minecolonies:tortillas,"
+                            + "minecolonies:polenta,minecolonies:pasta_plain",
+                    "légumes et fruits|#c:foods/vegetable,#c:foods/fruit,#c:foods/berry,minecraft:baked_potato,"
+                            + "minecraft:beetroot_soup",
+                    "viande et poisson|#c:foods/raw_meat,#c:foods/cooked_meat,#c:foods/raw_fish,#c:foods/cooked_fish"),
+                    () -> "", obj -> obj instanceof String text
+                            && fr.terresliees.population.FoodVariety.Family.parse(text) != null);
+
+    public static final ModConfigSpec.IntValue VARIETY_MEAL_SHARE_PERCENT = BUILDER
+            .comment("Each family in stock gives at least this percentage of a day's food; the rest comes from the largest stock.",
+                    "The total eaten does not change.")
+            .defineInRange("mealSharePercent", 15, 0, 100);
+
+    public static final ModConfigSpec.IntValue VARIETY_WINDOW_DAYS = BUILDER
+            .comment("A family counts for variety if it was eaten within this many days.")
+            .defineInRange("windowDays", 7, 1, 1000);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> VARIETY_GAUGE_CAPS = BUILDER
+            .comment("Highest food gauge with 1 family, 2 families, 3 families... (100 beyond the list).")
+            .defineListAllowEmpty("gaugeCaps", List.of(78, 90, 100), () -> 100,
+                    obj -> obj instanceof Integer cap && cap >= 0 && cap <= 100);
+
+    public static final ModConfigSpec.IntValue VARIETY_STOCK_DAYS = BUILDER
+            .comment("Days of its share of the meals a village keeps of each family before selling it. Also the size of the batch",
+                    "it buys of a family it has none of, shortly before that family stops counting.")
+            .defineInRange("stockDays", 5, 0, 1000);
+
+    public static final ModConfigSpec.IntValue VARIETY_MIN_TREASURY = BUILDER
+            .comment("A village only buys food for variety with the part of its treasury above this amount per inhabitant.")
+            .defineInRange("minTreasuryPerInhabitant", 60, 0, 1_000_000);
+
+    public static final ModConfigSpec.IntValue VARIETY_KEEN_POPULATION = BUILDER
+            .comment("From this population (or with a well-being governor), varied food is bought before the extra needs of virtual",
+                    "villages (stone, planks, coal). Otherwise after every other need.")
+            .defineInRange("keenPopulation", 30, 0, 100_000);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> HERDER_JOBS = BUILDER
+            .comment("Jobs that raise animals (see crafting.recipes): they only work while the village holds all the food it aims",
+                    "at, winter reserve included.")
+            .defineListAllowEmpty("herderJobs", List.of("minecolonies:cowboy"), () -> "", Config::isResourceLocation);
 
     static {
         BUILDER.pop();

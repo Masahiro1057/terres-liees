@@ -71,6 +71,7 @@ public final class VirtualNetworkGameTests {
         oasis.setCenter(new BlockPos(1000, 64, 0));
         VirtualVillageService.setUp(data, oasis, arid.adapt(VirtualProfile.byName("village").orElseThrow()), 20, 1,
                 arid.resources());
+        oasis.setGovernor(oasis.getGovernor().withPriority(fr.terresliees.governor.Priority.POWER)); // buys before it sells
         VillageEconomy colony = data.getOrCreate(new VillageId(Level.OVERWORLD, 1));
         colony.setCenter(new BlockPos(0, 64, 0));
         colony.setPopulation(4);

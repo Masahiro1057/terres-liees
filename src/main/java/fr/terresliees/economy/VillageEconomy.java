@@ -111,6 +111,9 @@ public class VillageEconomy {
     private final Map<String, Integer> shortageDays = new HashMap<>();
     /** Share of the last day's food consumption that was in stock, 0-100 (phase 3, step 9a). */
     private int foodSupplyPercent = 100;
+    /** Food families eaten lately -> days since (0: last meal); population.FoodVariety. */
+    private final Map<String, Integer> foodFamilyDays = new HashMap<>();
+    private boolean mealsRecorded;
     /** Inhabitants (phase 3, step 8a): the colony's citizens, or set by command for a test village. */
     private int population;
     /**
@@ -618,6 +621,24 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    /** Read-only view: food family -> days since it was last eaten, only those within the window. */
+    public Map<String, Integer> getFoodFamilyDays() {
+        return Collections.unmodifiableMap(foodFamilyDays);
+    }
+
+    public boolean hasRecordedMeals() {
+        return mealsRecorded;
+    }
+
+    /** Records the families of a day's meals; those not eaten for windowDays days are forgotten. */
+    public void recordMeal(java.util.Collection<String> families, Set<String> eaten, int windowDays) {
+        mealsRecorded = true;
+        foodFamilyDays.replaceAll((family, days) -> days + 1);
+        eaten.forEach(family -> foodFamilyDays.put(family, 0));
+        foodFamilyDays.entrySet().removeIf(entry -> entry.getValue() >= windowDays || !families.contains(entry.getKey()));
+        onChange.run();
+    }
+
     // --- Population (phase 3, step 8a) ---
 
     public int getPopulation() {
@@ -1103,6 +1124,11 @@ public class VillageEconomy {
             tag.put("project", project.save());
         }
         tag.putInt("foodSupplyPercent", foodSupplyPercent);
+        if (mealsRecorded) {
+            CompoundTag familiesTag = new CompoundTag();
+            foodFamilyDays.forEach(familiesTag::putInt);
+            tag.put("foodFamilyDays", familiesTag);
+        }
         CompoundTag carryTag = new CompoundTag();
         consumptionCarry.forEach(carryTag::putLong);
         tag.put("consumptionCarry", carryTag);
@@ -1246,6 +1272,9 @@ public class VillageEconomy {
         economy.producers = tag.getInt("producers");
         economy.project = tag.contains("project") ? Project.load(tag.getCompound("project")) : null;
         economy.foodSupplyPercent = tag.contains("foodSupplyPercent") ? tag.getInt("foodSupplyPercent") : 100;
+        economy.mealsRecorded = tag.contains("foodFamilyDays");
+        CompoundTag familiesTag = tag.getCompound("foodFamilyDays");
+        familiesTag.getAllKeys().forEach(key -> economy.foodFamilyDays.put(key, familiesTag.getInt(key)));
         CompoundTag carryTag = tag.getCompound("consumptionCarry");
         carryTag.getAllKeys().forEach(key -> economy.consumptionCarry.put(key, carryTag.getLong(key)));
         CompoundTag shortageTag = tag.getCompound("lastShortages");

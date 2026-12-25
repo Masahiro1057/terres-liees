@@ -123,7 +123,7 @@ public final class VirtualVillageRules {
         }
         int citizens = Math.max(adults, village.getPopulation());
         return new WellbeingRules.Input(citizens, adults, citizens, adults, citizens * 20.0, 0, guards,
-                village.getLastDaySalariesPaid(), village.getFoodSupplyPercent());
+                village.getLastDaySalariesPaid(), fr.terresliees.population.FoodVariety.gaugeLimit(village));
     }
 
     /** Daily productions of the virtual workers, split over the village's natural resources. */
