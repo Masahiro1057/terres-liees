@@ -75,6 +75,7 @@ public final class VirtualNetworkGameTests {
         colony.setCenter(new BlockPos(0, 64, 0));
         colony.setPopulation(4);
         colony.addStock(LOG, 500);
+        colony.setGovernor(colony.getGovernor().withPriority(fr.terresliees.governor.Priority.WELLBEING));
         RelationRules.discoverNeighbors(data, colony, Map.of());
         check(helper, true, colony.knows(oasis.getId()), "neighbours");
         check(helper, false, colony.decidesAlone(), "a player's colony");

@@ -148,6 +148,28 @@ public final class DecisionGameTests {
         Proposal sale = GovernorDecisions.decide(other, rich).proposal();
         check(helper, rich.getId(), sale.seller(), "the wealth governor sells");
         check(helper, BREAD, sale.resource(), "what the other needs");
+        // Unless its own village ran out of something: then it buys first.
+        rich.setPopulation(10);
+        rich.removeStock(BREAD, 100);
+        var log = net.minecraft.resources.ResourceLocation.parse("minecraft:oak_log");
+        hungry.addStock(log, 200);
+        Proposal purchase = GovernorDecisions.decide(other, rich).proposal();
+        check(helper, rich.getId(), purchase.buyer(), "the wealth governor buys what it lacks");
+
+        // One purchase a day goes to the emptiest need, not to the largest number of units: food at 90 %, no wood.
+        EconomyData third = new EconomyData();
+        VillageEconomy needy = govern(village(third, "Démuni", 100), 50, 0, 50, Priority.WELLBEING);
+        VillageEconomy shop = village(third, "Marché", 0);
+        needy.addStock(BREAD, 90 * 3);
+        needy.addStock(log, 190);
+        shop.addStock(BREAD, 500);
+        shop.addStock(log, 500);
+        RelationRules.meet(needy, shop);
+        check(helper, BREAD, GovernorDecisions.bestProposal(third, needy, true).resource(), "food at 90 %, wood at 95 %");
+        needy.removeStock(log, 180);
+        check(helper, log, GovernorDecisions.bestProposal(third, needy, true).resource(), "wood at 5 %: wood first");
+        needy.removeStock(BREAD, 100);
+        check(helper, BREAD, GovernorDecisions.bestProposal(third, needy, true).resource(), "food at 57 %: urgent, so first");
 
         helper.succeed();
     }

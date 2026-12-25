@@ -728,6 +728,12 @@ public class Config {
             .comment("A deficit of this many units or less is bought with a direct order rather than a continuous contract.")
             .defineInRange("smallDeficit", 16, 0, 1_000_000);
 
+    public static final ModConfigSpec.IntValue DECISION_FOOD_FIRST_PERCENT = BUILDER
+            .comment("Governors buy first what they lack most, in share of the target stock. One with the well-being priority",
+                    "buys food before anything else once at least this percentage of the food target is missing, and one with",
+                    "the wealth priority then buys before it sells.")
+            .defineInRange("foodFirstPercent", 25, 0, 100);
+
     public static final ModConfigSpec.IntValue DECISION_CONTRACT_DAYS_MIN = BUILDER
             .comment("Shortest continuous contract a governor proposes (prudence 100).")
             .defineInRange("contractDaysMin", 5, 1, 10000);
@@ -1077,7 +1083,57 @@ public class Config {
                             + "minecraft:iron_ore=40,minecraft:copper_ore=40|minecolonies:fisherman=minecolonies:lumberjack"),
                     () -> "", obj -> obj instanceof String text && fr.terresliees.virtual.VirtualClimate.parse(text) != null);
 
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_EXTRA_NEEDS = BUILDER
+            .comment("Needs of virtual villages only, on top of needs.basicNeeds (same format: target stock per inhabitant).")
+            .defineListAllowEmpty("extraNeeds", List.of("#c:cobblestones=1", "#minecraft:planks=1", "#c:ores/coal=0.5"),
+                    () -> "", Config::isNeed);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_EXTRA_CONSUMPTION = BUILDER
+            .comment("Daily consumption of virtual villages only, on top of needs.consumptionPerInhabitant (same format).",
+                    "Running out of these has no effect on well-being: only food has.")
+            .defineListAllowEmpty("extraConsumption", List.of("#c:cobblestones=0.1", "#minecraft:planks=0.2",
+                    "#c:ores/coal=0.025"), () -> "", Config::isNeed);
+
     static {
+        BUILDER.comment("New virtual villages make a lot of what their specialty is and too little of something else, so that they",
+                "trade. Applied once, when the village is created.").push("specialization");
+    }
+
+    public static final ModConfigSpec.BooleanValue VIRTUAL_SPECIALIZED = BUILDER
+            .comment("False: every village keeps the jobs of its profile and is nearly self-sufficient.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_JOB_MOVES = BUILDER
+            .comment("Done first, in order: \"SPECIALTY|job>job=percent\", the share of the workers of the first job who take the second one.")
+            .defineListAllowEmpty("jobMoves", List.of(
+                    "WOOD|minecolonies:quarrier>minecolonies:sawmill=50",
+                    "WOOD|minecolonies:quarrier>minecolonies:lumberjack=100",
+                    "WOOD|minecolonies:miner>minecolonies:lumberjack=50",
+                    "FARMING|minecolonies:quarrier>minecolonies:farmer=100",
+                    "FARMING|minecolonies:sawmill>minecolonies:farmer=100",
+                    "FARMING|minecolonies:miner>minecolonies:farmer=50",
+                    "ORE|minecolonies:sawmill>minecolonies:miner=100"),
+                    () -> "", obj -> obj instanceof String text
+                            && fr.terresliees.virtual.VirtualSpecialization.JobMove.parse(text) != null);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_AUTONOMY = BUILDER
+            .comment("Then: \"SPECIALTY|job|need=percent|surplus job\". The job only covers this share of the village's daily",
+                    "consumption of the need: just enough workers stay, at a reduced yield, the others take the surplus job.")
+            .defineListAllowEmpty("autonomy", List.of(
+                    "WOOD|minecolonies:farmer|#c:foods=75|minecolonies:lumberjack",
+                    "ORE|minecolonies:farmer|#c:foods=65|minecolonies:miner",
+                    "ORE|minecolonies:lumberjack|#minecraft:logs=65|minecolonies:miner",
+                    "FARMING|minecolonies:lumberjack|#minecraft:logs=65|minecolonies:farmer"),
+                    () -> "", obj -> obj instanceof String text
+                            && fr.terresliees.virtual.VirtualSpecialization.Autonomy.parse(text) != null);
+
+    public static final ModConfigSpec.IntValue VIRTUAL_SUPPLIER_PERCENT = BUILDER
+            .comment("A village is a supplier of a need if it makes at least this percentage of what it uses itself. Each village",
+                    "of the far ring knows the nearest far supplier of what it lacks.")
+            .defineInRange("supplierPercent", 130, 100, 10_000);
+
+    static {
+        BUILDER.pop();
         BUILDER.comment("Where a virtual village may be founded. The land is read from the world generator, without loading chunks.")
                 .push("sites");
     }
@@ -1148,6 +1204,10 @@ public class Config {
     public static final ModConfigSpec.IntValue NEAR_RING_MIN_WOODED = BUILDER
             .comment("At least this many villages of the ring have wood (are not in an arid climate), if the land allows it.")
             .defineInRange("minWooded", 2, 0, 100);
+
+    public static final ModConfigSpec.IntValue NEAR_RING_MIN_FARMING = BUILDER
+            .comment("At least this many villages of the ring are farming ones, to feed the others, if the land allows it.")
+            .defineInRange("minFarming", 1, 0, 100);
 
     static {
         BUILDER.pop();

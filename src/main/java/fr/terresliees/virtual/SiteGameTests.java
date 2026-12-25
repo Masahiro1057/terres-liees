@@ -174,6 +174,13 @@ public final class SiteGameTests {
                     .filter(site -> site.slot().near() && SiteRules.hasWood(site.check().biome())).count();
             check(helper, true, wooded >= 2, "at least 2 near villages with wood, seed " + seed);
         }
+        // At least one farming village to feed the others, even with forests nearly everywhere.
+        SiteRules.Terrain forest = land(helper, (x, z) -> 70, (x, z) -> Math.abs(z) < 250 ? Biomes.PLAINS : Biomes.FOREST);
+        for (long seed = 1; seed <= 10; seed++) {
+            check(helper, true, search(forest, List.of(BlockPos.ZERO), seed).sites().stream()
+                    .anyMatch(site -> site.slot().near() && SiteRules.isFarming(site.check().biome())),
+                    "a near farming village, seed " + seed);
+        }
         // Desert everywhere: the villages are placed all the same.
         SiteSearch desert = search(land(helper, (x, z) -> 70, (x, z) -> Biomes.DESERT), List.of(BlockPos.ZERO), 1);
         check(helper, desert.wanted(), desert.sites().size(), "all in the desert if there is nothing else");
@@ -246,6 +253,49 @@ public final class SiteGameTests {
         helper.succeed();
     }
 
+    /** Specialised villages: as many workers, a surplus of their specialty, and 60 to 75 % of another need covered. */
+    @GameTest(template = EMPTY)
+    public static void specialisedVillagesNeedTheOthers(GameTestHelper helper) {
+        NeedsRules.NeedCategory food = new NeedsRules.NeedCategory("#c:foods", 0);
+        NeedsRules.NeedCategory logs = new NeedsRules.NeedCategory("#minecraft:logs", 0);
+        NeedsRules.NeedCategory planks = new NeedsRules.NeedCategory("#minecraft:planks", 0);
+        NeedsRules.NeedCategory stone = new NeedsRules.NeedCategory("#c:cobblestones", 0);
+        NeedsRules.NeedCategory coal = new NeedsRules.NeedCategory("#c:ores/coal", 0);
+        for (ResourceKey<Biome> key : List.of(Biomes.FOREST, Biomes.TAIGA, Biomes.PLAINS, Biomes.SAVANNA, Biomes.SNOWY_PLAINS)) {
+            Holder<Biome> biome = biome(helper, key);
+            VirtualClimate climate = VirtualClimate.of(biome).orElse(null);
+            Map<ResourceLocation, Long> resources = VirtualVillageRules.naturalResources(climate,
+                    Collections.nCopies(81, biome), 144);
+            Specialty specialty = fr.terresliees.economy.SpecialtyRules.chooseSpecialty(resources);
+            for (VirtualProfile base : VirtualProfile.all()) {
+                for (int population : new int[]{base.minPopulation(), base.maxPopulation()}) {
+                    VirtualProfile profile = climate == null ? base : climate.adapt(base);
+                    VirtualSpecialization.Result result = VirtualSpecialization.apply(profile, specialty, population, resources);
+                    String what = base.name() + " " + population + " in " + key.location().getPath() + " " + result.profile().jobs();
+                    check(helper, base.workers(), result.profile().workers(), what + ": same number of workers");
+                    java.util.function.ToDoubleFunction<NeedsRules.NeedCategory> share = need -> 100
+                            * VirtualSpecialization.dailySupply(need, result.profile().jobs(), result.yields(), resources)
+                            / VirtualSpecialization.dailyConsumption(need, population);
+                    NeedsRules.NeedCategory lacking = specialty == Specialty.FARMING ? logs : food;
+                    double covered = share.applyAsDouble(lacking);
+                    check(helper, true, covered >= 60 && covered <= 85, what + ": " + lacking.key() + " covered at " + covered);
+                    List<NeedsRules.NeedCategory> sold = specialty == Specialty.WOOD ? List.of(logs, planks)
+                            : specialty == Specialty.FARMING ? List.of(food) : List.of(stone, coal);
+                    for (NeedsRules.NeedCategory need : sold) {
+                        check(helper, true, share.applyAsDouble(need) >= 130, what + ": sells " + need.key() + " "
+                                + share.applyAsDouble(need));
+                    }
+                    if (specialty != Specialty.ORE) {
+                        check(helper, 0.0, share.applyAsDouble(stone), what + ": buys its stone");
+                    }
+                }
+            }
+        }
+        check(helper, null, VirtualSpecialization.Autonomy.parse("WOOD|a:b|#c:foods|a:c"), "no percentage");
+        check(helper, null, VirtualSpecialization.JobMove.parse("BOIS|a:b>a:c=50"), "unknown specialty");
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public static void ringsKnowTheirOwn(GameTestHelper helper) {
         EconomyData data = new EconomyData();
@@ -261,6 +311,18 @@ public final class SiteGameTests {
         for (VillageEconomy village : far) {
             check(helper, true, village.getRelations().size() >= 2, "far villages know each other");
         }
+        // A far village that lacks food also knows the nearest far one that sells some, even if it is not its neighbour.
+        EconomyData other = new EconomyData();
+        ResourceLocation wheat = ResourceLocation.parse("minecraft:wheat");
+        List<VillageEconomy> line = List.of(at(other, 4000, 0), at(other, 5000, 0), at(other, 6000, 0), at(other, 60_000, 0));
+        line.forEach(village -> village.setPopulation(20));
+        line.get(3).setNaturalResources(Map.of(wheat, 100L));
+        line.get(3).setVirtualProfile("grenier", Map.of(ResourceLocation.parse("minecolonies:farmer"), 8,
+                ResourceLocation.parse("minecolonies:cook"), 4));
+        VillageEconomy player = other.createTestVillage(Level.OVERWORLD, "Colonie");
+        StartingVillages.link(player, List.of(), line);
+        check(helper, true, line.get(0).knows(line.get(3).getId()), "knows the seller of food");
+        check(helper, 0, player.getRelations().size(), "the fog of war stays");
         check(helper, true, StartingVillages.ownedByPlayer("Alex"), "a player's colony");
         check(helper, false, StartingVillages.ownedByPlayer("[abandoned]"), "an abandoned colony");
         helper.succeed();

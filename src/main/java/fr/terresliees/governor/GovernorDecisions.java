@@ -159,7 +159,7 @@ public final class GovernorDecisions {
         if (governor == null) {
             return null;
         }
-        if (governor.priority() == Priority.WEALTH) {
+        if (governor.priority() == Priority.WEALTH && !lacksSomething(data, village)) {
             Proposal sale = bestSale(data, village, includePlayers);
             return sale != null ? sale : bestPurchase(data, village, includePlayers);
         }
@@ -171,11 +171,15 @@ public final class GovernorDecisions {
     private static Proposal bestPurchase(EconomyData data, VillageEconomy buyer, boolean includePlayers) {
         List<NeedsRules.Need> needs = new ArrayList<>(NeedsRules.needs(data, buyer));
         needs.removeIf(need -> need.toBuy() <= 0);
-        needs.sort(Comparator.comparingLong(NeedsRules.Need::toBuy).reversed());
+        // The most empty need first (share of the target still to buy), not the largest in units: with one purchase a
+        // day, a village that always lacks a little food would otherwise never buy anything else.
+        needs.sort(Comparator.comparingDouble(GovernorDecisions::missingShare).reversed());
         if (buyer.getGovernor().priority() == Priority.WELLBEING) {
             List<NeedsRules.NeedCategory> categories = NeedsRules.categories();
             NeedsRules.NeedCategory food = categories.isEmpty() ? null : categories.get(0);
-            needs.sort(Comparator.comparing(need -> !need.category().equals(food))); // stable: food first
+            // stable: food first, once enough of it is missing
+            needs.sort(Comparator.comparing(need -> !(need.category().equals(food)
+                    && missingShare(need) * 100 >= Config.DECISION_FOOD_FIRST_PERCENT.getAsInt())));
         }
         for (NeedsRules.Need need : needs) {
             VillageEconomy bestSeller = null;
@@ -220,6 +224,20 @@ public final class GovernorDecisions {
             }
         }
         return null;
+    }
+
+    /** True if the village ran out of something yesterday, or its food runs low: even a wealth governor then buys first. */
+    private static boolean lacksSomething(EconomyData data, VillageEconomy village) {
+        if (village.getLastShortages().values().stream().anyMatch(missing -> missing > 0)) {
+            return true;
+        }
+        List<NeedsRules.Need> needs = NeedsRules.needs(data, village);
+        return !needs.isEmpty() && missingShare(needs.get(0)) * 100 >= Config.DECISION_FOOD_FIRST_PERCENT.getAsInt();
+    }
+
+    /** Share of the target (0 to 1) the village still has to buy. */
+    private static double missingShare(NeedsRules.Need need) {
+        return need.target() <= 0 ? 0 : (double) need.toBuy() / need.target();
     }
 
     /** Sells one of its surpluses to the partner that needs it most (a wealth governor's first choice). */

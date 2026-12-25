@@ -119,6 +119,8 @@ public class VillageEconomy {
      */
     private String virtualProfile = "";
     private final Map<ResourceLocation, Integer> virtualJobs = new LinkedHashMap<>();
+    /** Yield in percent of the virtual jobs whose land is poor (VirtualSpecialization); 100 for the others. */
+    private final Map<ResourceLocation, Integer> virtualYields = new LinkedHashMap<>();
     /** Biome of a virtual village's site and its climate (config virtualVillages.climates), empty if none (step 0a-2). */
     private String siteBiome = "";
     private String siteClimate = "";
@@ -637,6 +639,16 @@ public class VillageEconomy {
         return Collections.unmodifiableMap(virtualJobs);
     }
 
+    public Map<ResourceLocation, Integer> getVirtualYields() {
+        return Collections.unmodifiableMap(virtualYields);
+    }
+
+    public void setVirtualYields(Map<ResourceLocation, Integer> yields) {
+        virtualYields.clear();
+        virtualYields.putAll(yields);
+        onChange.run();
+    }
+
     public void setVirtualProfile(String profile, Map<ResourceLocation, Integer> jobs) {
         virtualProfile = profile == null ? "" : profile;
         virtualJobs.clear();
@@ -1058,6 +1070,7 @@ public class VillageEconomy {
                 CompoundTag entry = new CompoundTag();
                 entry.putString("job", job.toString());
                 entry.putInt("count", count);
+                entry.putInt("yield", virtualYields.getOrDefault(job, 100));
                 jobList.add(entry);
             });
             tag.put("virtualJobs", jobList);
@@ -1202,6 +1215,9 @@ public class VillageEconomy {
             ResourceLocation job = ResourceLocation.tryParse(entry.getString("job"));
             if (job != null && entry.getInt("count") > 0) {
                 economy.virtualJobs.put(job, entry.getInt("count"));
+                if (entry.contains("yield") && entry.getInt("yield") != 100) { // absent from older saves
+                    economy.virtualYields.put(job, entry.getInt("yield"));
+                }
             }
         }
         economy.producers = tag.getInt("producers");

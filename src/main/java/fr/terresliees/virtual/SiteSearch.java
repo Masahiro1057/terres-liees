@@ -15,7 +15,7 @@ import net.minecraft.util.RandomSource;
  * Looks for the sites of the starting villages, one position per {@link #step} so that the work can be
  * interrupted (phase 4, step 0a-2). For each village in turn it draws positions in its ring, in its own sector first and
  * then all around, until enough good ones are found or the attempts run out, and keeps the best: the flattest, with
- * a penalty for a biome the ring already has. In the near ring a minimum of villages must have wood, unless no such
+ * a penalty for a biome the ring already has. In the near ring a minimum of villages must be farming ones and have wood, unless no such
  * site exists. If a village of the near ring finds no site, its search goes on a little further (config
  * nearRing.lastResortDistance). Nothing is created here.
  */
@@ -43,7 +43,7 @@ public final class SiteSearch {
     private int slotIndex;
     private int attempt;
     private final List<SiteRules.Check> candidates = new ArrayList<>();
-    /** Good sites that would leave the ring short of wood: used only if there is nothing else. */
+    /** Good sites that would leave the ring short of wood or food: used only if there is nothing else. */
     private final List<SiteRules.Check> lastResorts = new ArrayList<>();
 
     public SiteSearch(SiteRules.Terrain terrain, BlockPos center, Collection<BlockPos> occupied, int spacing,
@@ -98,7 +98,7 @@ public final class SiteSearch {
         SiteRules.Check check = SiteRules.check(terrain, x, z, occupied, spacing);
         verdicts.merge(check.verdict(), 1, Integer::sum);
         if (check.ok()) {
-            (woodAllowed(slot, check) ? candidates : lastResorts).add(check);
+            (allowed(slot, check) ? candidates : lastResorts).add(check);
         }
         attempt++;
         if (candidates.size() >= Config.SITE_CANDIDATES.getAsInt() || attempt >= maxAttempts) {
@@ -107,11 +107,18 @@ public final class SiteSearch {
     }
 
     /**
-     * In the near ring, the villages with wood come first: a woodless site is fine only once there are enough of them
+     * In the near ring, the farming villages that feed the others come first, then the ones with wood: a woodless site is fine only once there are enough of them
      * (otherwise a village in the desert could take the room of the only forest around).
      */
-    private boolean woodAllowed(Slot slot, SiteRules.Check check) {
-        if (!slot.near() || SiteRules.hasWood(check.biome())) {
+    private boolean allowed(Slot slot, SiteRules.Check check) {
+        if (!slot.near()) {
+            return true;
+        }
+        if (sites.stream().filter(site -> site.slot().near() && SiteRules.isFarming(site.check().biome())).count()
+                < Config.NEAR_RING_MIN_FARMING.getAsInt() && !SiteRules.isFarming(check.biome())) {
+            return false;
+        }
+        if (SiteRules.hasWood(check.biome())) {
             return true;
         }
         return sites.stream().filter(site -> site.slot().near() && SiteRules.hasWood(site.check().biome())).count()

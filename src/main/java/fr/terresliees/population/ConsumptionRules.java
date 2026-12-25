@@ -45,6 +45,19 @@ public final class ConsumptionRules {
         return rates;
     }
 
+    /** The rates of virtual villages: the usual ones, then config virtualVillages.extraConsumption. */
+    public static List<Rate> virtualRates() {
+        List<Rate> rates = rates();
+        for (NeedsRules.NeedCategory category : NeedsRules.parse(Config.VIRTUAL_EXTRA_CONSUMPTION.get())) {
+            rates.add(new Rate(category, Math.round(category.perInhabitant() * 1000), false));
+        }
+        return rates;
+    }
+
+    public static List<Rate> rates(VillageEconomy village) {
+        return village.getId().isVirtual() ? virtualRates() : rates();
+    }
+
     /**
      * Whether the village consumes from its virtual stock today: always for a village run by its governor and for
      * test villages; for a player's colony only when its colony is not active (colonyActive false).
@@ -57,7 +70,7 @@ public final class ConsumptionRules {
     public static List<Use> consumeDay(VillageEconomy village) {
         List<Use> uses = new ArrayList<>();
         boolean first = true;
-        for (Rate rate : rates()) {
+        for (Rate rate : rates(village)) {
             String key = rate.category().key();
             long heads = rate.perProducer() ? village.getProducers() : village.getPopulation();
             long milli = village.getConsumptionCarry(key) + heads * rate.milliPerHead();

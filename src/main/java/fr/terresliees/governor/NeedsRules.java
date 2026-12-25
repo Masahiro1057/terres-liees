@@ -60,6 +60,15 @@ public final class NeedsRules {
         return parse(Config.BASIC_NEEDS.get());
     }
 
+    /** The needs of a village: virtual villages have more (config virtualVillages.extraNeeds). */
+    public static List<NeedCategory> categories(VillageEconomy village) {
+        List<NeedCategory> result = categories();
+        if (village.getId().isVirtual()) {
+            result.addAll(parse(Config.VIRTUAL_EXTRA_NEEDS.get()));
+        }
+        return result;
+    }
+
     /** Parses "category=amount" config entries (needs, consumption). */
     public static List<NeedCategory> parse(List<? extends String> entries) {
         List<NeedCategory> result = new ArrayList<>();
@@ -117,7 +126,7 @@ public final class NeedsRules {
     /** Every configured need of the village, with its target, stock, deficit and surplus. */
     public static List<Need> needs(EconomyData data, VillageEconomy village) {
         List<Need> result = new ArrayList<>();
-        for (NeedCategory category : categories()) {
+        for (NeedCategory category : categories(village)) {
             long target = target(village, category);
             long stock = stockOf(village, category);
             long deficit = Math.max(0, target - stock);
@@ -133,7 +142,7 @@ public final class NeedsRules {
         long stock = village.getStock(resource);
         long free = stock - ContractRules.reservedStock(data, village.getId(), resource);
         boolean isNeed = false;
-        for (NeedCategory category : categories()) {
+        for (NeedCategory category : categories(village)) {
             if (category.matches(resource)) {
                 isNeed = true;
                 long target = target(village, category);

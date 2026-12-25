@@ -479,7 +479,8 @@ public final class VillageDebugCommand {
         }
         if (economy.getId().isVirtual()) {
             List<String> jobs = new ArrayList<>();
-            economy.getVirtualJobs().forEach((job, count) -> jobs.add(job.getPath() + " x" + count));
+            economy.getVirtualJobs().forEach((job, count) -> jobs.add(job.getPath() + " x" + count
+                    + (economy.getVirtualYields().containsKey(job) ? " (rendement " + economy.getVirtualYields().get(job) + " %)" : "")));
             lines.add("Village virtuel (profil " + economy.getVirtualProfile() + ", pas encore de colonie) : "
                     + economy.getPopulation() + " habitants fixes ; ouvriers : " + String.join(", ", jobs)
                     + (economy.getCenter() == null ? "" : " ; centre " + economy.getCenter().toShortString()));
@@ -1164,7 +1165,7 @@ public final class VillageDebugCommand {
                     + ", surplus " + need.surplus());
         }
         lines.add("Consommation par jour (stock virtuel) :");
-        for (ConsumptionRules.Rate rate : ConsumptionRules.rates()) {
+        for (ConsumptionRules.Rate rate : ConsumptionRules.rates(economy)) {
             long heads = rate.perProducer() ? economy.getProducers() : economy.getPopulation();
             String key = rate.category().key();
             long shortage = economy.getLastShortages().getOrDefault(key, 0L);

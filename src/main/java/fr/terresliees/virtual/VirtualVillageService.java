@@ -84,9 +84,12 @@ public final class VirtualVillageService {
         VirtualClimate climate = VirtualClimate.of(biome).orElse(null);
         village.setSite(biome.unwrapKey().map(key -> key.location().toString()).orElse(""),
                 climate == null ? "" : climate.name());
-        setUp(data, village, climate == null ? profile : climate.adapt(profile), profile.drawPopulation(random),
-                profile.drawTradingPostLevel(random),
-                VirtualVillageRules.naturalResources(climate, samples, (long) step * step));
+        int population = profile.drawPopulation(random);
+        var resources = VirtualVillageRules.naturalResources(climate, samples, (long) step * step);
+        VirtualSpecialization.Result special = VirtualSpecialization.apply(climate == null ? profile : climate.adapt(profile),
+                SpecialtyRules.chooseSpecialty(resources), population, resources);
+        village.setVirtualYields(special.yields());
+        setUp(data, village, special.profile(), population, profile.drawTradingPostLevel(random), resources);
         TerresLiees.LOGGER.info("Virtual village {} ({}) created at {} {} {} in {}: {} inhabitants, specialty {}",
                 village.getName(), profile.name(), x, y, z, village.getSiteBiome(), village.getPopulation(),
                 village.getSpecialty());

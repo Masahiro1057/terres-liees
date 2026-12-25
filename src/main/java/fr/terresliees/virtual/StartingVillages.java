@@ -16,6 +16,7 @@ import fr.terresliees.economy.EconomyData;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.VillageId;
 import fr.terresliees.economy.VillageService;
+import fr.terresliees.governor.NeedsRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
@@ -260,7 +261,7 @@ public final class StartingVillages {
 
     /**
      * Who knows whom from the start: the near villages know the colony and each other; each far village knows its
-     * nearest far villages (farRing.links), whatever the distance, so that they trade together.
+     * nearest far villages (farRing.links) and a supplier of what it lacks, whatever the distance.
      */
     static void link(VillageEconomy colony, List<VillageEconomy> near, List<VillageEconomy> far) {
         for (int i = 0; i < near.size(); i++) {
@@ -276,6 +277,22 @@ public final class StartingVillages {
                     .sorted(Comparator.comparingDouble(other -> other.getCenter().distSqr(village.getCenter())))
                     .limit(Config.FAR_RING_LINKS.getAsInt())
                     .forEach(other -> RelationRules.meet(village, other));
+        }
+        // Then the nearest far supplier of each need it does not cover, if it knows none. Only far villages are
+        // concerned: the first colony learns of nobody here.
+        List<NeedsRules.NeedCategory> needs = far.isEmpty() ? List.of() : NeedsRules.categories(far.get(0));
+        for (VillageEconomy village : far) {
+            for (NeedsRules.NeedCategory need : needs) {
+                if (VirtualSpecialization.dailySupply(need, village.getVirtualJobs(), village.getVirtualYields(),
+                        village.getNaturalResources()) >= Math.max(1, VirtualSpecialization.dailyConsumption(need, village.getPopulation()))
+                        || far.stream().anyMatch(other -> village.knows(other.getId())
+                        && VirtualSpecialization.supplies(other, need))) {
+                    continue;
+                }
+                far.stream().filter(other -> other != village && VirtualSpecialization.supplies(other, need))
+                        .min(Comparator.comparingDouble(other -> other.getCenter().distSqr(village.getCenter())))
+                        .ifPresent(other -> RelationRules.meet(village, other));
+            }
         }
     }
 }

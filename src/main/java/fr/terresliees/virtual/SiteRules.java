@@ -155,6 +155,12 @@ public final class SiteRules {
         return SpecialtyRules.groupBySpecialty(resources).containsKey(Specialty.FARMING);
     }
 
+    /** True if a village there would be a farming one. */
+    static boolean isFarming(Holder<Biome> biome) {
+        return SpecialtyRules.chooseSpecialty(VirtualVillageRules.naturalResources(
+                VirtualClimate.of(biome).orElse(null), java.util.List.of(biome), 10_000)) == Specialty.FARMING;
+    }
+
     /** True if the village would have wood: every climate but those without logs. */
     static boolean hasWood(Holder<Biome> biome) {
         return VirtualClimate.of(biome).map(VirtualClimate::hasWood).orElse(true);
