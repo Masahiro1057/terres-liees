@@ -245,7 +245,8 @@ public final class StartingVillages {
                     site.center(), null, search.level().getRandom());
             (site.slot().near() ? near : far).add(village);
         }
-        link(search.colony() == null ? null : data.get(search.colony()).orElse(null), near, far);
+        link(search.colony() == null ? null : data.get(search.colony()).orElse(null), near, far,
+                village -> fr.terresliees.season.SeasonService.yearlyFarmingPercent(server, village));
         data.markStartingVillagesGenerated();
         int placed = near.size() + far.size();
         int missing = search.sites().wanted() - placed;
@@ -262,8 +263,11 @@ public final class StartingVillages {
     /**
      * Who knows whom from the start: the near villages know the colony and each other; each far village knows its
      * nearest far villages (farRing.links) and a supplier of what it lacks, whatever the distance.
+     *
+     * @param farmingPercent a village's harvest on average over the year (100 without seasons)
      */
-    static void link(VillageEconomy colony, List<VillageEconomy> near, List<VillageEconomy> far) {
+    static void link(VillageEconomy colony, List<VillageEconomy> near, List<VillageEconomy> far,
+                     java.util.function.ToIntFunction<VillageEconomy> farmingPercent) {
         for (int i = 0; i < near.size(); i++) {
             if (colony != null) {
                 RelationRules.meet(colony, near.get(i));
@@ -284,12 +288,13 @@ public final class StartingVillages {
         for (VillageEconomy village : far) {
             for (NeedsRules.NeedCategory need : needs) {
                 if (VirtualSpecialization.dailySupply(need, village.getVirtualJobs(), village.getVirtualYields(),
-                        village.getNaturalResources()) >= Math.max(1, VirtualSpecialization.dailyConsumption(need, village.getPopulation()))
+                        village.getNaturalResources(), farmingPercent.applyAsInt(village)) >= Math.max(1, VirtualSpecialization.dailyConsumption(need, village.getPopulation()))
                         || far.stream().anyMatch(other -> village.knows(other.getId())
-                        && VirtualSpecialization.supplies(other, need))) {
+                        && VirtualSpecialization.supplies(other, need, farmingPercent.applyAsInt(other)))) {
                     continue;
                 }
-                far.stream().filter(other -> other != village && VirtualSpecialization.supplies(other, need))
+                far.stream().filter(other -> other != village
+                                && VirtualSpecialization.supplies(other, need, farmingPercent.applyAsInt(other)))
                         .min(Comparator.comparingDouble(other -> other.getCenter().distSqr(village.getCenter())))
                         .ifPresent(other -> RelationRules.meet(village, other));
             }

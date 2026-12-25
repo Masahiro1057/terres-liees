@@ -1268,6 +1268,59 @@ public class Config {
         BUILDER.pop();
     }
 
+    // --- Seasons (optional, needs Serene Seasons; before phase 4, step 0b) ---
+
+    static {
+        BUILDER.comment("Seasons and farming. Only with the Serene Seasons mod: without it nothing here applies. The season is only",
+                "read; the calendar of ages (aging.daysPerYear) is separate.").push("seasons");
+    }
+
+    public static final ModConfigSpec.BooleanValue SEASONS_ENABLED = BUILDER
+            .comment("False: seasons have no effect on villages, even with Serene Seasons.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SEASON_WARM_BIOMES = BUILDER
+            .comment("Biome tags of warm climates, checked first.")
+            .defineListAllowEmpty("warmBiomes", List.of("c:is_desert", "c:is_badlands", "c:is_savanna", "c:is_jungle"),
+                    () -> "", Config::isResourceLocation);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SEASON_COLD_BIOMES = BUILDER
+            .comment("Biome tags of cold climates. Every other biome is temperate.")
+            .defineListAllowEmpty("coldBiomes", List.of("c:is_snowy"), () -> "", Config::isResourceLocation);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SEASON_TEMPERATE = BUILDER
+            .comment("Farmers' production in a temperate climate, in percent: spring, summer, autumn, winter. Applies to virtual",
+                    "villages and to the simulated production of colonies, not to the fields of the world.")
+            .defineList("temperateFarmingPercents", List.of(100, 120, 75, 30), () -> 100, Config::isPercent);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SEASON_COLD = BUILDER
+            .comment("Same, in a cold climate.")
+            .defineList("coldFarmingPercents", List.of(90, 110, 60, 10), () -> 100, Config::isPercent);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SEASON_WARM = BUILDER
+            .comment("Same, in a warm climate: no winter, these villages feed the others.")
+            .defineList("warmFarmingPercents", List.of(100, 100, 100, 100), () -> 100, Config::isPercent);
+
+    public static final ModConfigSpec.IntValue SEASON_WINTER_RESERVE_DAYS = BUILDER
+            .comment("Governors outside warm climates store food for this many winter days (what their winter production will not",
+                    "cover), little by little from the first day of summer to the last of autumn, and use it up in winter.",
+                    "A Serene Seasons winter lasts 24 days by default. 0: no reserve.")
+            .defineInRange("winterReserveDays", 24, 0, 1000);
+
+    public static final ModConfigSpec.IntValue SEASON_FARM_MARGIN = BUILDER
+            .comment("In a world with seasons, new virtual villages keep enough farmers to cover their share of the food",
+                    "(virtualVillages.specialization.autonomy) on average over the year, times this percentage: a margin for hard",
+                    "winters. 100: no margin.")
+            .defineInRange("farmMarginPercent", 115, 50, 300);
+
+    static {
+        BUILDER.pop();
+    }
+
+    private static boolean isPercent(Object obj) {
+        return obj instanceof Integer percent && percent >= 0 && percent <= 1000;
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean isJobAmount(final Object obj) {

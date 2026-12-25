@@ -900,6 +900,7 @@ public final class EconomyGameTests {
         jobs.put(ResourceLocation.parse("minecolonies:cook"), 1);
         virtual.setVirtualProfile("bourg", jobs);
         virtual.setSite("minecraft:desert", "aride");
+        virtual.setSeason(30, 120);
         virtual.setVirtualYields(Map.of(jobs.keySet().iterator().next(), 40));
         check(helper, false, data.areStartingVillagesGenerated(), "new world");
         data.markStartingVillagesGenerated();
@@ -912,6 +913,8 @@ public final class EconomyGameTests {
         check(helper, true, reloaded.isAutonomous(), "autonomous");
         check(helper, "minecraft:desert", reloaded.getSiteBiome(), "biome of the site");
         check(helper, "aride", reloaded.getSiteClimate(), "climate of the site");
+        check(helper, 30, reloaded.getFarmingPercent(), "season");
+        check(helper, 120L, reloaded.getWinterReserve(), "winter reserve");
         check(helper, virtual.getVirtualYields(), reloaded.getVirtualYields(), "yields");
         check(helper, true, loaded.areStartingVillagesGenerated(), "starting villages: once per world");
         check(helper, "", loaded.get(test.getId()).orElseThrow().getVirtualProfile(), "no profile");

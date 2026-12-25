@@ -135,6 +135,14 @@ dependencies {
         localRuntime "curse.maven:lithostitched-936015:7824513"    // Lithostitched 1.6.3 (bibliothèque de Tectonic)
     }
 
+    // Serene Seasons (saisons) : compatibilité optionnelle. compileOnly : jamais publié ni exigé par le mod. Le jeu ne le
+    // charge que si on le demande avec -PavecSaisons (exemple : ./gradlew runClient -PavecSaisons).
+    compileOnly "curse.maven:serene-seasons-291874:6182596"        // Serene Seasons 10.1.0.3
+    if (project.hasProperty('avecSaisons')) {
+        localRuntime "curse.maven:serene-seasons-291874:6182596"
+        localRuntime "curse.maven:glitchcore-955399:8109792"       // GlitchCore 2.1.0.2 (bibliothèque de Serene Seasons)
+    }
+
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"

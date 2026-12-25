@@ -93,6 +93,7 @@ public final class DailyEconomy {
                 continue;
             }
             try {
+                fr.terresliees.season.SeasonService.update(server, economy);
                 crafters.put(economy.getId(), fr.terresliees.virtual.VirtualVillageRules.crafterWorks(economy));
                 for (EconomyDay.Result result : fr.terresliees.virtual.VirtualVillageService.runDays(economy, days)) {
                     produced += result.unitsProduced();

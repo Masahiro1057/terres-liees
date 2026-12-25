@@ -302,7 +302,7 @@ public final class SiteGameTests {
         VillageEconomy colony = data.createTestVillage(Level.OVERWORLD, "Colonie");
         List<VillageEconomy> near = List.of(at(data, 1000, 0), at(data, -1000, 0), at(data, 0, 1000));
         List<VillageEconomy> far = List.of(at(data, 5000, 0), at(data, 0, 5000), at(data, -5000, 0), at(data, 0, -5000));
-        StartingVillages.link(colony, near, far);
+        StartingVillages.link(colony, near, far, village -> 100);
         for (VillageEconomy village : near) {
             check(helper, true, colony.knows(village.getId()), "the colony knows the near villages");
             check(helper, 3, village.getRelations().size(), "near villages know the colony and each other");
@@ -320,9 +320,21 @@ public final class SiteGameTests {
         line.get(3).setVirtualProfile("grenier", Map.of(ResourceLocation.parse("minecolonies:farmer"), 8,
                 ResourceLocation.parse("minecolonies:cook"), 4));
         VillageEconomy player = other.createTestVillage(Level.OVERWORLD, "Colonie");
-        StartingVillages.link(player, List.of(), line);
+        StartingVillages.link(player, List.of(), line, village -> 100);
         check(helper, true, line.get(0).knows(line.get(3).getId()), "knows the seller of food");
         check(helper, 0, player.getRelations().size(), "the fog of war stays");
+        // 2 farmers feed 20 inhabitants all year without seasons (32 a day), not with half the harvest: it needs a seller.
+        for (int percent : new int[]{100, 50}) {
+            EconomyData seasons = new EconomyData();
+            List<VillageEconomy> row = List.of(at(seasons, 4000, 0), at(seasons, 5000, 0), at(seasons, 6000, 0), at(seasons, 60_000, 0));
+            for (VillageEconomy village : row) {
+                village.setPopulation(20);
+                village.setNaturalResources(Map.of(wheat, 50L, ResourceLocation.parse("minecraft:carrot"), 100L));
+                village.setVirtualProfile("essai", Map.of(ResourceLocation.parse("minecolonies:farmer"), village == row.get(3) ? 12 : 2));
+            }
+            StartingVillages.link(null, List.of(), row, village -> percent);
+            check(helper, percent == 50, row.get(0).knows(row.get(3).getId()), "seller known with harvests at " + percent + " %");
+        }
         check(helper, true, StartingVillages.ownedByPlayer("Alex"), "a player's colony");
         check(helper, false, StartingVillages.ownedByPlayer("[abandoned]"), "an abandoned colony");
         helper.succeed();

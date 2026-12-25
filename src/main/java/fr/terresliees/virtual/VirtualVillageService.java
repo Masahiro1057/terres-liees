@@ -86,8 +86,12 @@ public final class VirtualVillageService {
                 climate == null ? "" : climate.name());
         int population = profile.drawPopulation(random);
         var resources = VirtualVillageRules.naturalResources(climate, samples, (long) step * step);
+        // With seasons, farms are planned on the year's average harvest, with a margin.
+        int farmingPercent = level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                && fr.terresliees.season.SeasonService.current(level.getServer()) != null
+                ? fr.terresliees.season.SeasonRules.plannedFarmingPercent(fr.terresliees.season.SeasonRules.climate(biome)) : 100;
         VirtualSpecialization.Result special = VirtualSpecialization.apply(climate == null ? profile : climate.adapt(profile),
-                SpecialtyRules.chooseSpecialty(resources), population, resources);
+                SpecialtyRules.chooseSpecialty(resources), population, resources, farmingPercent);
         village.setVirtualYields(special.yields());
         setUp(data, village, special.profile(), population, profile.drawTradingPostLevel(random), resources);
         TerresLiees.LOGGER.info("Virtual village {} ({}) created at {} {} {} in {}: {} inhabitants, specialty {}",

@@ -100,6 +100,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *        | wellbeing | citizen &lt;id&gt; age &lt;years&gt;
  *        | governor [reroll | rename &lt;name&gt; | trait &lt;trait&gt; &lt;0-100&gt; | priority &lt;priority&gt;]
  *
+ * /terresliees season [printemps|ete|automne|hiver [day] | clear]   shows or forces the season (tests)
  * /terresliees runday   runs one day of economy for every village now
  * /terresliees value &lt;item&gt;   base value of an item and the config entry it comes from
  * /terresliees contract continuous|exchange|order ... | list [village] | cancel &lt;id&gt; &lt;village&gt;
@@ -179,6 +180,13 @@ public final class VillageDebugCommand {
         CommandBuildContext buildContext = event.getBuildContext();
         event.getDispatcher().register(Commands.literal(TerresLiees.MODID)
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.literal("season")
+                        .executes(VillageDebugCommand::showSeason)
+                        .then(Commands.literal("clear").executes(VillageDebugCommand::clearSeason))
+                        .then(forceSeason("printemps", fr.terresliees.season.YearSeason.SPRING))
+                        .then(forceSeason("ete", fr.terresliees.season.YearSeason.SUMMER))
+                        .then(forceSeason("automne", fr.terresliees.season.YearSeason.AUTUMN))
+                        .then(forceSeason("hiver", fr.terresliees.season.YearSeason.WINTER)))
                 .then(Commands.literal("runday")
                         .executes(VillageDebugCommand::runDay))
                 .then(Commands.literal("value")
@@ -469,6 +477,11 @@ public final class VillageDebugCommand {
         lines.add("=== " + economy.getName() + " (" + economy.getId() + ") ===");
         long today = today(context);
         lines.add("Date : " + describeDate(today));
+        lines.add("Saison : " + describeSeason(context) + " ; climat "
+                + fr.terresliees.season.SeasonService.climate(context.getSource().getServer(), economy).french()
+                + (economy.getSiteBiome().isEmpty() ? "" : " (" + economy.getSiteBiome() + ")")
+                + ", production agricole " + economy.getFarmingPercent() + " %"
+                + (economy.getWinterReserve() > 0 ? ", réserve d'hiver visée " + economy.getWinterReserve() : ""));
         lines.add("Gouverneur : " + describeGovernor(economy.getGovernor(), today));
         lines.add("Direction : " + (economy.isAutonomous() ? "autonome (le gouverneur décide)"
                 : economy.isDelegated() ? "colonie de joueur, bras droit délégué (il décide seul)"
@@ -624,7 +637,8 @@ public final class VillageDebugCommand {
             String tool = worker.toolFactor() == 0 ? "SANS OUTIL"
                     : String.format(Locale.ROOT, "outil x%.2f", worker.toolFactor());
             String age = (worker.ageFactor() < 1 ? String.format(Locale.ROOT, ", ancien %d%%", Math.round(worker.ageFactor() * 100)) : "")
-                    + (worker.levelFactor() > 1 ? String.format(Locale.ROOT, ", bâtiment +%d%%", Math.round((worker.levelFactor() - 1) * 100)) : "");
+                    + (worker.levelFactor() > 1 ? String.format(Locale.ROOT, ", bâtiment +%d%%", Math.round((worker.levelFactor() - 1) * 100)) : "")
+                    + (worker.seasonFactor() != 1 ? String.format(Locale.ROOT, ", saison %d%%", Math.round(worker.seasonFactor() * 100)) : "");
             lines.add(String.format(Locale.ROOT, "  - %s (%s, %s) : %s, nourriture %d%%%s -> %d / jour",
                     worker.citizenName(), worker.job().getPath(), worker.specialty().name(), tool,
                     Math.round(worker.foodFactor() * 100), age, worker.units()));
@@ -1667,6 +1681,44 @@ public final class VillageDebugCommand {
                         + "\n  prix intérieur : " + PriceRules.domesticPrice(resource)
                         + ", prix d'export : " + PriceRules.exportPrice(resource)), false);
         return (int) Math.min(value.value(), Integer.MAX_VALUE);
+    }
+
+    // --- Seasons ---
+
+    private static final int FORCED_SEASON_DAYS = 24;
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> forceSeason(String name,
+            fr.terresliees.season.YearSeason season) {
+        return Commands.literal(name)
+                .executes(context -> forceSeason(context, season, 1))
+                .then(Commands.argument("day", IntegerArgumentType.integer(1, FORCED_SEASON_DAYS))
+                        .executes(context -> forceSeason(context, season, IntegerArgumentType.getInteger(context, "day"))));
+    }
+
+    /** Tests: pretends it is this day of the season, until it is cleared or the server stops (the world is unchanged). */
+    private static int forceSeason(CommandContext<CommandSourceStack> context, fr.terresliees.season.YearSeason season, int day) {
+        fr.terresliees.season.SeasonService.force(new fr.terresliees.season.SeasonState(season, day - 1, FORCED_SEASON_DAYS));
+        return showSeason(context);
+    }
+
+    private static int clearSeason(CommandContext<CommandSourceStack> context) {
+        fr.terresliees.season.SeasonService.force(null);
+        return showSeason(context);
+    }
+
+    private static int showSeason(CommandContext<CommandSourceStack> context) {
+        return reply(context, "Saison : " + describeSeason(context) + " (les villages en tiennent compte à leur prochain jour d'économie).");
+    }
+
+    private static String describeSeason(CommandContext<CommandSourceStack> context) {
+        fr.terresliees.season.SeasonState state = fr.terresliees.season.SeasonService.current(context.getSource().getServer());
+        if (state == null) {
+            return !Config.SEASONS_ENABLED.getAsBoolean() ? "aucune (désactivées dans la config)"
+                    : fr.terresliees.season.SeasonService.isModLoaded() ? "aucune (Serene Seasons illisible, voir les logs)"
+                    : "aucune (Serene Seasons n'est pas installé)";
+        }
+        return state.season().french() + ", jour " + (state.day() + 1) + "/" + state.daysLength()
+                + (fr.terresliees.season.SeasonService.isForced() ? ", forcée par commande" : "");
     }
 
     private static int runDay(CommandContext<CommandSourceStack> context) {

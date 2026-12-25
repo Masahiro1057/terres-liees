@@ -91,8 +91,19 @@ public final class NeedsRules {
         return !categories.isEmpty() && categories.get(0).matches(resource);
     }
 
+    /** Stock the village aims at: its amount per inhabitant, plus the winter reserve for food (season.SeasonRules). */
     public static long target(VillageEconomy village, NeedCategory category) {
+        long winter = village.getWinterReserve();
+        return usualTarget(village, category) + (winter > 0 && isFoodCategory(category) ? winter : 0);
+    }
+
+    private static long usualTarget(VillageEconomy village, NeedCategory category) {
         return (long) Math.floor(village.getPopulation() * category.perInhabitant() + 1e-9);
+    }
+
+    private static boolean isFoodCategory(NeedCategory category) {
+        List<NeedCategory> categories = categories();
+        return !categories.isEmpty() && categories.get(0).key().equals(category.key());
     }
 
     /** Safety reserve on top of an amount: prudence x needs.prudenceReserveMaxPercent / 100 of it. */
@@ -130,7 +141,8 @@ public final class NeedsRules {
             long target = target(village, category);
             long stock = stockOf(village, category);
             long deficit = Math.max(0, target - stock);
-            long surplus = Math.max(0, stock - reservedOf(data, village, category) - target - reserve(village, target));
+            long surplus = Math.max(0, stock - reservedOf(data, village, category) - target
+                    - reserve(village, usualTarget(village, category)));
             long incoming = incomingOf(data, village, category);
             result.add(new Need(category, target, stock, deficit, surplus, incoming, Math.max(0, deficit - incoming)));
         }
@@ -147,7 +159,7 @@ public final class NeedsRules {
                 isNeed = true;
                 long target = target(village, category);
                 long categorySurplus = stockOf(village, category) - reservedOf(data, village, category) - target
-                        - reserve(village, target);
+                        - reserve(village, usualTarget(village, category)); // no prudence on top of the winter reserve
                 free = Math.min(free, categorySurplus);
             }
         }

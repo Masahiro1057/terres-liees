@@ -124,6 +124,9 @@ public class VillageEconomy {
     /** Biome of a virtual village's site and its climate (config virtualVillages.climates), empty if none (step 0a-2). */
     private String siteBiome = "";
     private String siteClimate = "";
+    /** Today's farming percentage and winter food reserve (season.SeasonRules); 100 and 0 without seasons. */
+    private int farmingPercent = 100;
+    private long winterReserve;
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
     private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
@@ -664,6 +667,22 @@ public class VillageEconomy {
         return siteBiome;
     }
 
+    public int getFarmingPercent() {
+        return farmingPercent;
+    }
+
+    public long getWinterReserve() {
+        return winterReserve;
+    }
+
+    public void setSeason(int farmingPercent, long winterReserve) {
+        if (this.farmingPercent != farmingPercent || this.winterReserve != winterReserve) {
+            this.farmingPercent = farmingPercent;
+            this.winterReserve = winterReserve;
+            onChange.run();
+        }
+    }
+
     public String getSiteClimate() {
         return siteClimate;
     }
@@ -1074,9 +1093,11 @@ public class VillageEconomy {
                 jobList.add(entry);
             });
             tag.put("virtualJobs", jobList);
-            tag.putString("siteBiome", siteBiome);
-            tag.putString("siteClimate", siteClimate);
         }
+        tag.putString("siteBiome", siteBiome);
+        tag.putString("siteClimate", siteClimate);
+        tag.putInt("farmingPercent", farmingPercent);
+        tag.putLong("winterReserve", winterReserve);
         tag.putInt("producers", producers);
         if (project != null) {
             tag.put("project", project.save());
@@ -1210,6 +1231,8 @@ public class VillageEconomy {
         economy.virtualProfile = tag.getString("virtualProfile");
         economy.siteBiome = tag.getString("siteBiome");
         economy.siteClimate = tag.getString("siteClimate");
+        economy.farmingPercent = tag.contains("farmingPercent") ? tag.getInt("farmingPercent") : 100;
+        economy.winterReserve = tag.getLong("winterReserve");
         for (Tag element : tag.getList("virtualJobs", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;
             ResourceLocation job = ResourceLocation.tryParse(entry.getString("job"));

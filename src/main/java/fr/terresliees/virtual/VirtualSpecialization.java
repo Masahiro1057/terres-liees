@@ -83,6 +83,15 @@ public final class VirtualSpecialization {
     /** The profile's workers for a village of this specialty, population and land. */
     public static Result apply(VirtualProfile profile, Specialty specialty, int population,
                                Map<ResourceLocation, Long> resources) {
+        return apply(profile, specialty, population, resources, 100);
+    }
+
+    /**
+     * Same, in a world with seasons: farmers make this percentage of their production on average over the year
+     * (season.SeasonRules.plannedFarmingPercent), so more of them are kept to cover the same share of the food.
+     */
+    public static Result apply(VirtualProfile profile, Specialty specialty, int population,
+                               Map<ResourceLocation, Long> resources, int farmingPercent) {
         Map<ResourceLocation, Integer> jobs = new LinkedHashMap<>(profile.jobs());
         Map<ResourceLocation, Integer> yields = new LinkedHashMap<>();
         if (Config.VIRTUAL_SPECIALIZED.getAsBoolean()) {
@@ -96,7 +105,7 @@ public final class VirtualSpecialization {
             for (String text : Config.VIRTUAL_AUTONOMY.get()) {
                 Autonomy autonomy = Autonomy.parse(text);
                 if (autonomy != null && autonomy.specialty() == specialty) {
-                    limit(autonomy, jobs, yields, population, resources);
+                    limit(autonomy, jobs, yields, population, resources, farmingPercent);
                 }
             }
         }
@@ -106,18 +115,18 @@ public final class VirtualSpecialization {
 
     /** Keeps the fewest workers, at the lowest yield, that cover the wanted share; all of them if even that is too few. */
     private static void limit(Autonomy autonomy, Map<ResourceLocation, Integer> jobs, Map<ResourceLocation, Integer> yields,
-                              int population, Map<ResourceLocation, Long> resources) {
+                              int population, Map<ResourceLocation, Long> resources, int farmingPercent) {
         int workers = jobs.getOrDefault(autonomy.job(), 0);
         double wanted = dailyConsumption(autonomy.need(), population) * autonomy.percent() / 100;
         int kept = 0;
-        while (kept < workers && supply(autonomy, jobs, kept, 100, resources) < wanted) {
+        while (kept < workers && supply(autonomy, jobs, kept, 100, resources, farmingPercent) < wanted) {
             kept++;
         }
-        if (supply(autonomy, jobs, kept, 100, resources) < wanted) {
+        if (supply(autonomy, jobs, kept, 100, resources, farmingPercent) < wanted) {
             return; // the land gives too little anyway
         }
         int yield = 100;
-        while (kept > 0 && yield > 1 && supply(autonomy, jobs, kept, yield - 1, resources) >= wanted) {
+        while (kept > 0 && yield > 1 && supply(autonomy, jobs, kept, yield - 1, resources, farmingPercent) >= wanted) {
             yield--;
         }
         moveWorkers(jobs, autonomy.job(), autonomy.surplusJob(), workers - kept);
@@ -127,10 +136,10 @@ public final class VirtualSpecialization {
     }
 
     private static double supply(Autonomy autonomy, Map<ResourceLocation, Integer> jobs, int workers, int yield,
-                                 Map<ResourceLocation, Long> resources) {
+                                 Map<ResourceLocation, Long> resources, int farmingPercent) {
         Map<ResourceLocation, Integer> tried = new LinkedHashMap<>(jobs);
         tried.put(autonomy.job(), workers);
-        return dailySupply(autonomy.need(), tried, Map.of(autonomy.job(), yield), resources);
+        return dailySupply(autonomy.need(), tried, Map.of(autonomy.job(), yield), resources, farmingPercent);
     }
 
     private static void moveWorkers(Map<ResourceLocation, Integer> jobs, ResourceLocation from, ResourceLocation to, int count) {
@@ -154,12 +163,20 @@ public final class VirtualSpecialization {
      */
     public static double dailySupply(NeedsRules.NeedCategory need, Map<ResourceLocation, Integer> jobs,
                                      Map<ResourceLocation, Integer> yields, Map<ResourceLocation, Long> resources) {
+        return dailySupply(need, jobs, yields, resources, 100);
+    }
+
+    /** Same, with farmers at this percentage of their production (season). */
+    public static double dailySupply(NeedsRules.NeedCategory need, Map<ResourceLocation, Integer> jobs,
+                                     Map<ResourceLocation, Integer> yields, Map<ResourceLocation, Long> resources,
+                                     int farmingPercent) {
         Map<ResourceLocation, Specialty> jobSpecialties = ProductionRules.jobSpecialties();
         Map<Specialty, Long> units = new EnumMap<>(Specialty.class);
         jobs.forEach((job, workers) -> {
             Specialty specialty = jobSpecialties.get(job);
             if (specialty != null) {
-                units.merge(specialty, workers * units(1.0, yields.getOrDefault(job, 100)), Long::sum);
+                units.merge(specialty, workers * units(1.0, yields.getOrDefault(job, 100),
+                        specialty == Specialty.FARMING ? farmingPercent / 100.0 : 1.0), Long::sum);
             }
         });
         List<Production> productions = ProductionRules.computeProductions(resources, units);
@@ -186,14 +203,15 @@ public final class VirtualSpecialization {
                 .mapToLong(Production::amountPerDay).sum();
     }
 
-    /** Units of one virtual worker a day, with its food factor and the yield (percent) of its job. */
-    static long units(double foodFactor, int yield) {
-        return ProductionRules.workerUnits(Config.VIRTUAL_TOOL_FACTOR.get(), foodFactor, 1.0, yield / 100.0);
+    /** Units of one virtual worker a day, with its food factor, the yield (percent) of its job and the season's factor. */
+    static long units(double foodFactor, int yield, double seasonFactor) {
+        return ProductionRules.workerUnits(Config.VIRTUAL_TOOL_FACTOR.get(), foodFactor, 1.0, yield / 100.0 * seasonFactor);
     }
 
-    /** True if the virtual village makes clearly more of the need than it uses: it can supply others. */
-    public static boolean supplies(fr.terresliees.economy.VillageEconomy village, NeedsRules.NeedCategory need) {
-        return dailySupply(need, village.getVirtualJobs(), village.getVirtualYields(), village.getNaturalResources())
-                > dailyConsumption(need, village.getPopulation()) * Config.VIRTUAL_SUPPLIER_PERCENT.getAsInt() / 100;
+    /** True if the virtual village, with its farmers at this percentage, makes clearly more of the need than it uses. */
+    public static boolean supplies(fr.terresliees.economy.VillageEconomy village, NeedsRules.NeedCategory need,
+                                   int farmingPercent) {
+        return dailySupply(need, village.getVirtualJobs(), village.getVirtualYields(), village.getNaturalResources(),
+                farmingPercent) > dailyConsumption(need, village.getPopulation()) * Config.VIRTUAL_SUPPLIER_PERCENT.getAsInt() / 100;
     }
 }

@@ -103,6 +103,11 @@ public final class ProductionRules {
                 * levelFactor + 1e-9);
     }
 
+    /** What the season leaves of a worker's production in this village: only farmers feel it (season.SeasonRules). */
+    public static double seasonFactor(VillageEconomy village, Specialty specialty) {
+        return specialty == Specialty.FARMING ? village.getFarmingPercent() / 100.0 : 1.0;
+    }
+
     /** 1 + production.levelBonusPercent / 100 for each level of the workplace above 1 (phase 3, step 9b). */
     public static double levelFactor(int buildingLevel) {
         return 1.0 + Config.LEVEL_BONUS_PERCENT.getAsInt() * Math.max(0, buildingLevel - 1) / 100.0;

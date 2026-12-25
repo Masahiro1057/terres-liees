@@ -100,6 +100,12 @@ public final class VillageService {
         updateLevel(colony, economy);
         economy.setPopulation(colony.getCitizenManager().getCitizens().size()); // phase 3, step 8a
         economy.setCenter(colony.getCenter()); // distances for governors' decisions (step 8b)
+        if (economy.getSiteBiome().isEmpty()) { // biome of the center, for the seasons; no chunk is loaded
+            BlockPos center = colony.getCenter();
+            fr.terresliees.virtual.VirtualVillageService.biomeAt(level, center.getX(), center.getY(), center.getZ()).unwrapKey()
+                    .ifPresent(key -> economy.setSite(key.location().toString(), ""));
+        }
+        fr.terresliees.season.SeasonService.update(level.getServer(), economy);
         updateBuildings(colony, economy); // governors' projects (step 9b)
         updateRank(colony, economy); // limits of growth (step 11)
         if (!economy.areNeighborsDiscovered()) {
@@ -376,8 +382,10 @@ public final class VillageService {
             double ageFactor = AgeRules.productionFactor(ageGroup(citizen, economy, today));
             double levelFactor = ProductionRules.levelFactor(
                     citizen.getWorkBuilding() == null ? 1 : citizen.getWorkBuilding().getBuildingLevel());
+            double seasonFactor = ProductionRules.seasonFactor(economy, specialty);
             workers.add(new WorkerOutput(citizen.getId(), citizen.getName(), jobId, specialty, toolFactor, foodFactor,
-                    ageFactor, levelFactor, ProductionRules.workerUnits(toolFactor, foodFactor, ageFactor, levelFactor)));
+                    ageFactor, levelFactor, seasonFactor,
+                    ProductionRules.workerUnits(toolFactor, foodFactor, ageFactor, levelFactor * seasonFactor)));
         }
         return workers;
     }

@@ -51,12 +51,13 @@ public final class VirtualVillageRules {
         for (Map.Entry<ResourceLocation, Integer> entry : village.getVirtualJobs().entrySet()) {
             Specialty specialty = jobSpecialties.get(entry.getKey());
             int yield = village.getVirtualYields().getOrDefault(entry.getKey(), 100); // poor land (specialised villages)
-            long units = VirtualSpecialization.units(food, yield);
+            double season = ProductionRules.seasonFactor(village, specialty);
+            long units = VirtualSpecialization.units(food, yield, season);
             for (int i = 0; i < entry.getValue(); i++) {
                 citizenId++;
                 if (specialty != null) {
                     workers.add(new WorkerOutput(citizenId, workerName(entry.getKey(), citizenId), entry.getKey(),
-                            specialty, tool, food, 1.0, yield / 100.0, units));
+                            specialty, tool, food, 1.0, yield / 100.0, season, units));
                 }
             }
         }

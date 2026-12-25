@@ -99,3 +99,11 @@ Addon MineColonies : des villages autonomes avec leur propre économie.
     versionRange="[${minecolonies_version},)"
     ordering="AFTER"
     side="BOTH"
+
+# Optional: seasons change the farming of villages. Never required.
+[[dependencies.${mod_id}]]
+    modId="sereneseasons"
+    type="optional"
+    versionRange="[10.1.0.3,)"
+    ordering="AFTER"
+    side="BOTH"
