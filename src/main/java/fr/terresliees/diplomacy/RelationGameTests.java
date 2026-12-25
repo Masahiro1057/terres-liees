@@ -111,20 +111,20 @@ public final class RelationGameTests {
 
     @GameTest(template = EMPTY)
     public static void newVillagesKnowTheirNearestNeighbors(GameTestHelper helper) {
-        // Default: the 3 nearest within 2000 blocks.
+        // Default: the 3 nearest within 3000 blocks.
         VillageId near = new VillageId(Level.OVERWORLD, 1);
         VillageId middle = new VillageId(Level.OVERWORLD, 2);
         VillageId far = new VillageId(Level.OVERWORLD, 3);
         VillageId farther = new VillageId(Level.OVERWORLD, 4);
         VillageId outOfRange = new VillageId(Level.OVERWORLD, 5);
         List<RelationRules.Candidate> candidates = List.of(
-                new RelationRules.Candidate(outOfRange, 2001L * 2001),
+                new RelationRules.Candidate(outOfRange, 3001L * 3001),
                 new RelationRules.Candidate(far, 1500L * 1500),
                 new RelationRules.Candidate(near, 100L * 100),
-                new RelationRules.Candidate(farther, 1999L * 1999),
+                new RelationRules.Candidate(farther, 2999L * 2999),
                 new RelationRules.Candidate(middle, 500L * 500));
         check(helper, List.of(near, middle, far), RelationRules.nearestNeighbors(candidates), "three nearest");
-        check(helper, List.of(), RelationRules.nearestNeighbors(List.of(new RelationRules.Candidate(outOfRange, 2001L * 2001))),
+        check(helper, List.of(), RelationRules.nearestNeighbors(List.of(new RelationRules.Candidate(outOfRange, 3001L * 3001))),
                 "nobody in range");
         helper.succeed();
     }

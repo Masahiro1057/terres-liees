@@ -1,0 +1,7 @@
+{
+  "values": [
+    "minecraft:melon_slice",
+    { "id": "minecolonies:chickpea", "required": false },
+    { "id": "minecolonies:durum", "required": false }
+  ]
+}

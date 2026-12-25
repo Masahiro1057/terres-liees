@@ -15,10 +15,12 @@ import fr.terresliees.economy.ProductionRules;
 import fr.terresliees.economy.ResourceAnalyzer;
 import fr.terresliees.economy.SalaryRules;
 import fr.terresliees.economy.Specialty;
+import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.VillageEconomy;
 import fr.terresliees.economy.WorkerOutput;
 import fr.terresliees.population.WellbeingRules;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 
@@ -135,6 +137,28 @@ public final class VirtualVillageRules {
      * counting for {@code weightPerSample} blocks. Resources below resourceAnalysis.minAbundance are dropped.
      */
     public static Map<ResourceLocation, Long> naturalResources(List<Holder<Biome>> biomeSamples, long weightPerSample) {
+        return naturalResources(null, biomeSamples, weightPerSample);
+    }
+
+    /** Same, with the resources of a climate instead of baseResources (null: no special climate). */
+    public static Map<ResourceLocation, Long> naturalResources(VirtualClimate climate, List<Holder<Biome>> biomeSamples,
+                                                               long weightPerSample) {
+        Map<ResourceLocation, Long> resources = new LinkedHashMap<>(climate == null ? baseResources() : climate.resources());
+        resources.keySet().removeIf(item -> !BuiltInRegistries.ITEM.containsKey(item)); // items of absent mods
+        for (Holder<Biome> biome : biomeSamples) {
+            for (ResourceLocation item : ResourceAnalyzer.biomeItems(biome)) {
+                // A climate has its own crops: those of the plain next to the desert do not grow there.
+                if (climate == null || !SpecialtyRules.groupBySpecialty(Map.of(item, 1L)).containsKey(Specialty.FARMING)) {
+                    resources.merge(item, weightPerSample, Long::sum);
+                }
+            }
+        }
+        long minAbundance = Config.MIN_ABUNDANCE.getAsInt();
+        resources.values().removeIf(amount -> amount < minAbundance);
+        return resources;
+    }
+
+    private static Map<ResourceLocation, Long> baseResources() {
         Map<ResourceLocation, Long> resources = new LinkedHashMap<>();
         for (String entry : Config.VIRTUAL_BASE_RESOURCES.get()) {
             String[] parts = entry.split("=");
@@ -143,13 +167,6 @@ public final class VirtualVillageRules {
                 resources.merge(item, Long.parseLong(parts[1].trim()), Long::sum);
             }
         }
-        for (Holder<Biome> biome : biomeSamples) {
-            for (ResourceLocation item : ResourceAnalyzer.biomeItems(biome)) {
-                resources.merge(item, weightPerSample, Long::sum);
-            }
-        }
-        long minAbundance = Config.MIN_ABUNDANCE.getAsInt();
-        resources.values().removeIf(amount -> amount < minAbundance);
         return resources;
     }
 

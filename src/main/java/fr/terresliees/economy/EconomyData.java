@@ -52,6 +52,8 @@ public class EconomyData extends SavedData {
     /** Proposals waiting for a player's decision, by id (phase 3, step 8c). Changed only through RightHand. */
     private final Map<Integer, PendingProposal> proposals = new LinkedHashMap<>();
     private int nextProposalId = 1;
+    /** True once the world's starting villages were generated (phase 4, step 0a-2): done once per world. */
+    private boolean startingVillagesGenerated;
 
     public static EconomyData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE_NAME);
@@ -124,6 +126,15 @@ public class EconomyData extends SavedData {
     /** Read-only view of all villages. */
     public Collection<VillageEconomy> getAll() {
         return Collections.unmodifiableCollection(villages.values());
+    }
+
+    public boolean areStartingVillagesGenerated() {
+        return startingVillagesGenerated;
+    }
+
+    public void markStartingVillagesGenerated() {
+        startingVillagesGenerated = true;
+        setDirty();
     }
 
     public long getLastProcessedDay() {
@@ -216,6 +227,7 @@ public class EconomyData extends SavedData {
         proposals.values().forEach(pending -> proposalList.add(pending.save()));
         tag.put("proposals", proposalList);
         tag.putInt("nextProposalId", nextProposalId);
+        tag.putBoolean("startingVillagesGenerated", startingVillagesGenerated);
         ListTag list = new ListTag();
         villages.values().forEach(economy -> list.add(economy.save()));
         tag.put("villages", list);
@@ -242,6 +254,7 @@ public class EconomyData extends SavedData {
             }
         }
         data.nextProposalId = Math.max(1, tag.getInt("nextProposalId"));
+        data.startingVillagesGenerated = tag.getBoolean("startingVillagesGenerated");
         int version = tag.getInt("dataVersion");
         if (version > DATA_VERSION) {
             TerresLiees.LOGGER.warn("Economy data was saved by a newer version of the mod (format {}), "

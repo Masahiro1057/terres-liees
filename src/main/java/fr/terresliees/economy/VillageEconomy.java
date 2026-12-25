@@ -119,6 +119,9 @@ public class VillageEconomy {
      */
     private String virtualProfile = "";
     private final Map<ResourceLocation, Integer> virtualJobs = new LinkedHashMap<>();
+    /** Biome of a virtual village's site and its climate (config virtualVillages.climates), empty if none (step 0a-2). */
+    private String siteBiome = "";
+    private String siteClimate = "";
     /** Well-being of the last day (phase 3, step 5); null until the first day is computed. */
     private Wellbeing wellbeing;
     /** The village's governor (phase 3); null only until EconomyData gives it one. */
@@ -645,6 +648,20 @@ public class VillageEconomy {
         onChange.run();
     }
 
+    public String getSiteBiome() {
+        return siteBiome;
+    }
+
+    public String getSiteClimate() {
+        return siteClimate;
+    }
+
+    public void setSite(String biome, String climate) {
+        siteBiome = biome;
+        siteClimate = climate;
+        onChange.run();
+    }
+
     // --- Well-being (phase 3, step 5) ---
 
     /** Well-being computed on the last day, or null if never computed (test villages, before the first day). */
@@ -1044,6 +1061,8 @@ public class VillageEconomy {
                 jobList.add(entry);
             });
             tag.put("virtualJobs", jobList);
+            tag.putString("siteBiome", siteBiome);
+            tag.putString("siteClimate", siteClimate);
         }
         tag.putInt("producers", producers);
         if (project != null) {
@@ -1176,6 +1195,8 @@ public class VillageEconomy {
         economy.neighborsDiscovered = tag.getBoolean("neighborsDiscovered");
         economy.population = tag.getInt("population");
         economy.virtualProfile = tag.getString("virtualProfile");
+        economy.siteBiome = tag.getString("siteBiome");
+        economy.siteClimate = tag.getString("siteClimate");
         for (Tag element : tag.getList("virtualJobs", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) element;
             ResourceLocation job = ResourceLocation.tryParse(entry.getString("job"));

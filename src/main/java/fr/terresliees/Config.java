@@ -95,7 +95,7 @@ public class Config {
             .defineListAllowEmpty("specialtyResources",
                     List.of("WOOD=minecraft:logs", "ORE=c:ores", "FISHING=c:foods/raw_fish",
                             "CONSTRUCTION=c:sands", "CONSTRUCTION=c:gravels", "CONSTRUCTION=c:cobblestones",
-                            "FARMING=c:crops"),
+                            "CONSTRUCTION=c:sandstone/blocks", "FARMING=c:crops", "FARMING=terresliees:farm_goods"),
                     () -> "", Config::isSpecialtyResource);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> SPECIALTY_WEIGHTS = BUILDER
@@ -607,7 +607,7 @@ public class Config {
 
     public static final ModConfigSpec.IntValue KNOWN_NEIGHBORS_RADIUS = BUILDER
             .comment("...within this distance in blocks (between colony centers, same dimension).")
-            .defineInRange("knownNeighborsRadius", 2000, 0, 1_000_000);
+            .defineInRange("knownNeighborsRadius", 3000, 0, 1_000_000);
 
     public static final ModConfigSpec.IntValue REPUTATION_EMERALDS_PER_POINT = BUILDER
             .comment("A player's reputation with a village (-100 to +100) goes up by one point per this many emeralds",
@@ -1056,6 +1056,147 @@ public class Config {
     public static final ModConfigSpec.IntValue VIRTUAL_BIOME_SAMPLE_STEP = BUILDER
             .comment("One biome is read every N blocks in that area.")
             .defineInRange("biomeSampleStep", 12, 4, 64);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VIRTUAL_CLIMATES = BUILDER
+            .comment("Climates of virtual villages, as \"name|biome_tag,biome_tag|item=abundance,...|job=job,...\". A village whose",
+                    "site is in one of these biomes (first match) has these natural resources instead of baseResources, and its",
+                    "workers of the first job of each pair do the second one instead. Items of absent mods are ignored.")
+            .defineListAllowEmpty("climates", List.of(
+                    "aride|c:is_desert,c:is_badlands|minecraft:wheat=250,minecraft:melon_slice=500,minecraft:sugar_cane=100,"
+                            + "minecraft:cactus=80,minecolonies:chickpea=50,minecolonies:durum=50,minecraft:sand=600,"
+                            + "minecraft:sandstone=600,minecraft:cobblestone=300,minecraft:coal_ore=80,minecraft:iron_ore=40,"
+                            + "minecraft:copper_ore=40|minecolonies:lumberjack=minecolonies:quarrier",
+                    "froid|c:is_snowy|minecraft:potato=400,minecraft:beetroot=200,minecraft:spruce_log=550,"
+                            + "minecraft:cobblestone=400,minecraft:gravel=120,minecraft:coal_ore=80,minecraft:iron_ore=40,"
+                            + "minecraft:copper_ore=40|"),
+                    () -> "", obj -> obj instanceof String text && fr.terresliees.virtual.VirtualClimate.parse(text) != null);
+
+    static {
+        BUILDER.comment("Where a virtual village may be founded. The land is read from the world generator, without loading chunks.")
+                .push("sites");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> SITE_EXCLUDED_BIOMES = BUILDER
+            .comment("Biome tags where no village is founded. Biomes with no crops at all (see climates and",
+                    "resourceAnalysis.biomeResources) are refused too: the village would starve.")
+            .defineListAllowEmpty("excludedBiomes", List.of("c:is_ocean", "c:is_river", "c:is_beach", "c:is_mountain/peak"),
+                    () -> "", Config::isResourceLocation);
+
+    public static final ModConfigSpec.IntValue SITE_RADIUS = BUILDER
+            .comment("The ground is measured on 9 points: the center and a square this far around it, in blocks.")
+            .defineInRange("groundRadius", 40, 8, 200);
+
+    public static final ModConfigSpec.IntValue SITE_MAX_HEIGHT_DIFFERENCE = BUILDER
+            .comment("Largest height difference between these points, in blocks (steeper sites are refused).")
+            .defineInRange("maxHeightDifference", 12, 0, 300);
+
+    public static final ModConfigSpec.IntValue SITE_MAX_WET_POINTS = BUILDER
+            .comment("How many of the 8 outer points may be under water (the center never is).")
+            .defineInRange("maxWetPoints", 2, 0, 8);
+
+    public static final ModConfigSpec.IntValue SITE_MIN_SPACING = BUILDER
+            .comment("Smallest distance to every other village and MineColonies colony, abandoned ones included. Raised to twice",
+                    "MineColonies' largest colony radius + 150 blocks if colonies are allowed to be larger.")
+            .defineInRange("minSpacing", 800, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue SITE_MAX_ATTEMPTS = BUILDER
+            .comment("Positions tried for each village before giving up on it.")
+            .defineInRange("maxAttempts", 400, 1, 100_000);
+
+    public static final ModConfigSpec.IntValue SITE_CANDIDATES = BUILDER
+            .comment("The search for a village stops once this many good sites are found; the best is kept: flat, and in a",
+                    "biome its ring does not have yet.")
+            .defineInRange("candidates", 5, 1, 100);
+
+    public static final ModConfigSpec.IntValue SITE_SAME_BIOME_PENALTY = BUILDER
+            .comment("Variety: a site in a biome its ring already has counts as this many blocks steeper per village there.")
+            .defineInRange("sameBiomePenalty", 10, 0, 1000);
+
+    static {
+        BUILDER.pop();
+        BUILDER.comment("Villages near the first colony owned by a player (founded, or an abandoned one taken over), known to it",
+                "from the start. Generated once per world.").push("nearRing");
+    }
+
+    public static final ModConfigSpec.BooleanValue NEAR_RING_ENABLED = BUILDER
+            .comment("Generate these villages.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> NEAR_RING_VILLAGES = BUILDER
+            .comment("Profile of each village of the ring.")
+            .defineListAllowEmpty("villages", List.of("bourg", "village", "village"), () -> "", obj -> obj instanceof String);
+
+    public static final ModConfigSpec.IntValue NEAR_RING_MIN_DISTANCE = BUILDER
+            .comment("Smallest distance to the colony, in blocks (raised to sites.minSpacing if lower).")
+            .defineInRange("minDistance", 800, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue NEAR_RING_MAX_DISTANCE = BUILDER
+            .comment("Largest distance to the colony, in blocks.")
+            .defineInRange("maxDistance", 1200, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue NEAR_RING_LAST_RESORT_DISTANCE = BUILDER
+            .comment("If no site is found after half of the attempts (sea, mountains, other colonies), the search for that",
+                    "village goes on a little further, up to this distance.")
+            .defineInRange("lastResortDistance", 2000, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue NEAR_RING_MIN_WOODED = BUILDER
+            .comment("At least this many villages of the ring have wood (are not in an arid climate), if the land allows it.")
+            .defineInRange("minWooded", 2, 0, 100);
+
+    static {
+        BUILDER.pop();
+        BUILDER.comment("Far villages, to be found by exploring: unknown to the first colony, but already trading with each other.")
+                .push("farRing");
+    }
+
+    public static final ModConfigSpec.BooleanValue FAR_RING_ENABLED = BUILDER
+            .comment("Generate these villages.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.IntValue FAR_RING_MIN_VILLAGES = BUILDER
+            .comment("Number of villages, towns included: drawn between minVillages and maxVillages.")
+            .defineInRange("minVillages", 4, 0, 100);
+
+    public static final ModConfigSpec.IntValue FAR_RING_MAX_VILLAGES = BUILDER
+            .comment("See minVillages.")
+            .defineInRange("maxVillages", 6, 0, 100);
+
+    public static final ModConfigSpec.IntValue FAR_RING_MIN_TOWNS = BUILDER
+            .comment("How many of them are towns (townProfile): drawn between minTowns and maxTowns.")
+            .defineInRange("minTowns", 1, 0, 100);
+
+    public static final ModConfigSpec.IntValue FAR_RING_MAX_TOWNS = BUILDER
+            .comment("See minTowns.")
+            .defineInRange("maxTowns", 2, 0, 100);
+
+    public static final ModConfigSpec.ConfigValue<String> FAR_RING_TOWN_PROFILE = BUILDER
+            .comment("Profile of the towns.")
+            .define("townProfile", "grandbourg");
+
+    public static final ModConfigSpec.ConfigValue<String> FAR_RING_VILLAGE_PROFILE = BUILDER
+            .comment("Profile of the other villages.")
+            .define("villageProfile", "grandvillage");
+
+    public static final ModConfigSpec.IntValue FAR_RING_MIN_DISTANCE = BUILDER
+            .comment("Smallest distance to the colony, in blocks. Raised to relations.knownNeighborsRadius + neighborMargin if",
+                    "lower, so that the first colony does not know these villages from the start.")
+            .defineInRange("minDistance", 3500, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue FAR_RING_MAX_DISTANCE = BUILDER
+            .comment("Largest distance to the colony, in blocks.")
+            .defineInRange("maxDistance", 6000, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue FAR_RING_NEIGHBOR_MARGIN = BUILDER
+            .comment("See minDistance.")
+            .defineInRange("neighborMargin", 500, 0, 100_000);
+
+    public static final ModConfigSpec.IntValue FAR_RING_LINKS = BUILDER
+            .comment("Each far village knows this many of its nearest far villages, whatever the distance.")
+            .defineInRange("links", 2, 0, 100);
+
+    static {
+        BUILDER.pop();
+    }
 
     static {
         BUILDER.pop();

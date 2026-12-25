@@ -31,7 +31,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * GameTests of phase 4, step 0a-1 (virtual starting villages). Default config: profiles bourg (30-32 inhabitants,
  * trading post 2, treasury 3000, 17 workers of which 12 producers), 16 units per worker per day, tool factor 1.0,
  * 5 days of starting stock, base resources oak 400, birch 150, cobblestone 400, sand 120, gravel 120, coal 80, iron 40,
- * copper 40; known neighbours within 2000 blocks.
+ * copper 40; known neighbours within 3000 blocks.
  */
 @GameTestHolder(TerresLiees.MODID)
 @PrefixGameTestTemplate(false)

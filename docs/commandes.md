@@ -110,7 +110,10 @@ Villages de départ qui n'existent encore qu'en chiffres, sans colonie MineColon
 | `/terresliees virtual profiles` | Liste les profils de la configuration (habitants, niveau du comptoir, trésor, ouvriers). |
 | `/terresliees virtual create <profil> <x> <z>` | Crée un village virtuel de ce profil, centré en x, z, avec un nom tiré au hasard. La hauteur du sol et les biomes viennent du générateur du monde : aucun chunk n'est chargé. Le village reçoit ses stocks et son trésor de départ, puis rencontre ses voisins proches. |
 | `/terresliees virtual create <profil> <x> <z> <nom>` | Pareil, avec ce nom. |
-| `/terresliees virtual list` | Liste les villages virtuels de la dimension (numéro, nom, profil, habitants, position, trésor). |
+| `/terresliees virtual list` | Liste les villages virtuels de la dimension (numéro, nom, profil, habitants, position, biome, spécialité, villages connus, trésor) et dit si les villages de départ sont générés. |
+| `/terresliees virtual site <x> <z>` | Dit si un village pourrait être fondé à cet endroit et, sinon, pourquoi (eau, pente, biome, trop près d'un autre village). |
+| `/terresliees virtual generate` | Lance tout de suite la génération des villages de départ autour de la première colonie de joueur. Elle se lance normalement toute seule, une fois par monde. |
+| `/terresliees virtual generate <x> <z>` | Pour les essais : génère les deux couronnes autour de cette position, même si le monde a déjà ses villages de départ. |
 
 Pour supprimer un village virtuel de test : `/terresliees testvillage remove <numéro>`.
 

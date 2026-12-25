@@ -236,6 +236,15 @@ public final class VillageDebugCommand {
                                 .executes(VillageDebugCommand::listVirtualProfiles))
                         .then(Commands.literal("list")
                                 .executes(VillageDebugCommand::listVirtualVillages))
+                        .then(Commands.literal("site")
+                                .then(Commands.argument("x", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(VillageDebugCommand::checkSite))))
+                        .then(Commands.literal("generate")
+                                .executes(VillageDebugCommand::generateStartingVillages)
+                                .then(Commands.argument("x", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(VillageDebugCommand::generateAround))))
                         .then(Commands.literal("create")
                                 .then(Commands.argument("profile", StringArgumentType.word())
                                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
@@ -1543,6 +1552,56 @@ public final class VillageDebugCommand {
                 + "/terresliees village " + number + " info");
     }
 
+    private static final SimpleCommandExceptionType ALREADY_GENERATED = new SimpleCommandExceptionType(Component.literal(
+            "Les villages de départ de ce monde sont déjà générés (pour un essai de plus : virtual generate <x> <z>)."));
+    private static final SimpleCommandExceptionType ALREADY_SEARCHING = new SimpleCommandExceptionType(
+            Component.literal("Une recherche de sites est déjà en cours."));
+    private static final SimpleCommandExceptionType NO_PLAYER_COLONY = new SimpleCommandExceptionType(
+            Component.literal("Aucune colonie de joueur dans l'overworld : la génération l'attend."));
+
+    /** Says whether a village could be founded at a position, and why not. */
+    private static int checkSite(CommandContext<CommandSourceStack> context) {
+        ServerLevel level = context.getSource().getLevel();
+        fr.terresliees.virtual.SiteRules.Check check = fr.terresliees.virtual.SiteRules.check(
+                fr.terresliees.virtual.StartingVillages.terrain(level), IntegerArgumentType.getInteger(context, "x"),
+                IntegerArgumentType.getInteger(context, "z"), fr.terresliees.virtual.StartingVillages.occupied(level),
+                fr.terresliees.virtual.StartingVillages.spacing());
+        context.getSource().sendSuccess(() -> Component.literal("Site " + check.x() + ", " + check.z() + " : "
+                + check.verdict().french()
+                + (check.biome() == null ? "" : " ; biome " + check.biome().getRegisteredName())
+                + (check.y() == 0 ? "" : ", sol à Y " + check.y() + ", dénivelé mesuré " + check.heightDifference())), false);
+        return check.ok() ? 1 : 0;
+    }
+
+    /** Starts the generation now around the first player's colony (it starts by itself within a few seconds). */
+    private static int generateStartingVillages(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        var server = context.getSource().getServer();
+        if (EconomyData.get(server).areStartingVillagesGenerated()) {
+            throw ALREADY_GENERATED.create();
+        }
+        IColony colony = fr.terresliees.virtual.StartingVillages.firstPlayerColony(server);
+        if (colony == null) {
+            throw NO_PLAYER_COLONY.create();
+        }
+        return startSearch(context, server.overworld(), colony.getCenter(), VillageService.idOf(colony));
+    }
+
+    /** Debug: generates both rings around a position, even if the world already has its starting villages. */
+    private static int generateAround(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        return startSearch(context, context.getSource().getLevel(), new BlockPos(IntegerArgumentType.getInteger(context, "x"),
+                64, IntegerArgumentType.getInteger(context, "z")), null);
+    }
+
+    private static int startSearch(CommandContext<CommandSourceStack> context, ServerLevel level, BlockPos center,
+                                   VillageId colony) throws CommandSyntaxException {
+        if (fr.terresliees.virtual.StartingVillages.searching()) {
+            throw ALREADY_SEARCHING.create();
+        }
+        fr.terresliees.virtual.StartingVillages.start(level, center, colony);
+        return reply(context, "Recherche des sites lancée autour de " + center.getX() + ", " + center.getZ()
+                + " (résultat dans quelques secondes : /terresliees virtual list).");
+    }
+
     private static int listVirtualVillages(CommandContext<CommandSourceStack> context) {
         ServerLevel level = context.getSource().getLevel();
         List<String> lines = new ArrayList<>();
@@ -1551,8 +1610,14 @@ public final class VillageDebugCommand {
                 .forEach(economy -> lines.add("  " + economy.getId().colonyId() + " : " + economy.getName() + " ("
                         + economy.getVirtualProfile() + ", " + economy.getPopulation() + " hab.) en "
                         + (economy.getCenter() == null ? "?" : economy.getCenter().toShortString())
+                        + (economy.getSiteBiome().isEmpty() ? "" : ", " + economy.getSiteBiome()
+                        + (economy.getSiteClimate().isEmpty() ? "" : " (climat " + economy.getSiteClimate() + ")"))
+                        + ", " + economy.getSpecialty() + ", " + economy.getRelations().size() + " village(s) connu(s)"
                         + ", trésor " + economy.getTreasury()));
-        String header = "=== Villages virtuels de cette dimension : " + lines.size() + " ===";
+        String state = fr.terresliees.virtual.StartingVillages.searching() ? "recherche en cours"
+                : EconomyData.get(level.getServer()).areStartingVillagesGenerated() ? "faite"
+                : fr.terresliees.virtual.StartingVillages.anyRing() ? "en attente d'une colonie de joueur" : "désactivée";
+        String header = "=== Villages virtuels de cette dimension : " + lines.size() + " (génération : " + state + ") ===";
         context.getSource().sendSuccess(() -> Component.literal(header
                 + (lines.isEmpty() ? "" : "\n" + String.join("\n", lines))), false);
         return lines.size();

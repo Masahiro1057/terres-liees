@@ -1,0 +1,281 @@
+package fr.terresliees.virtual;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.IntBinaryOperator;
+
+import fr.terresliees.TerresLiees;
+import fr.terresliees.economy.CraftingRules;
+import fr.terresliees.economy.EconomyData;
+import fr.terresliees.economy.Production;
+import fr.terresliees.economy.Specialty;
+import fr.terresliees.economy.VillageEconomy;
+import fr.terresliees.governor.NeedsRules;
+import fr.terresliees.population.ConsumptionRules;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * GameTests of phase 4, step 0a-2 (sites of the starting villages, climates), on an invented land, so they do not
+ * depend on the world generator nor on Tectonic. Default config: 9 points 40 blocks apart, 12 blocks of height
+ * difference, 2 wet points, 800 blocks between villages; near ring 800-1200 (bourg, 2 villages, 2 with wood), far
+ * ring 3500-6000 (4 to 6 villages, 1 or 2 towns), each far village linked to 2 others.
+ */
+@GameTestHolder(TerresLiees.MODID)
+@PrefixGameTestTemplate(false)
+public final class SiteGameTests {
+    private static final String EMPTY = "empty";
+    private static final int SEA = 63;
+    private static final ResourceLocation SAND = ResourceLocation.parse("minecraft:sand");
+    private static final ResourceLocation MELON = ResourceLocation.parse("minecraft:melon_slice");
+
+    private SiteGameTests() {
+    }
+
+    @FunctionalInterface
+    private interface BiomeMap {
+        ResourceKey<Biome> at(int x, int z);
+    }
+
+    private static Holder<Biome> biome(GameTestHelper helper, ResourceKey<Biome> key) {
+        return helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(key);
+    }
+
+    private static SiteRules.Terrain land(GameTestHelper helper, IntBinaryOperator height, BiomeMap biomes) {
+        return new SiteRules.Terrain() {
+            @Override
+            public int groundHeight(int x, int z) {
+                return height.applyAsInt(x, z);
+            }
+
+            @Override
+            public Holder<Biome> biome(int x, int y, int z) {
+                return SiteGameTests.biome(helper, biomes.at(x, z));
+            }
+
+            @Override
+            public int seaLevel() {
+                return SEA;
+            }
+
+            @Override
+            public boolean inWorld(int x, int z) {
+                return Math.abs(x) < 20_000 && Math.abs(z) < 20_000;
+            }
+        };
+    }
+
+    private static SiteRules.Verdict verdict(GameTestHelper helper, IntBinaryOperator height, ResourceKey<Biome> biome) {
+        return SiteRules.check(land(helper, height, (x, z) -> biome), 0, 0, List.of(), 800).verdict();
+    }
+
+    private static SiteSearch search(SiteRules.Terrain land, List<BlockPos> occupied, long seed) {
+        RandomSource random = RandomSource.create(seed);
+        SiteSearch search = new SiteSearch(land, BlockPos.ZERO, occupied, 800, StartingVillages.slots(800, random), random);
+        for (int i = 0; i < 100_000 && !search.finished(); i++) {
+            search.step();
+        }
+        return search;
+    }
+
+    @GameTest(template = EMPTY)
+    public static void sitesAreDryFlatAndFertile(GameTestHelper helper) {
+        IntBinaryOperator flat = (x, z) -> 70;
+        check(helper, SiteRules.Verdict.OK, verdict(helper, flat, Biomes.PLAINS), "a flat plain");
+        check(helper, SiteRules.Verdict.OK, verdict(helper, flat, Biomes.DESERT), "a flat desert");
+        check(helper, SiteRules.Verdict.OK, verdict(helper, flat, Biomes.BADLANDS), "flat badlands");
+        check(helper, SiteRules.Verdict.OK, verdict(helper, flat, Biomes.SAVANNA), "a savanna");
+        check(helper, SiteRules.Verdict.OK, verdict(helper, flat, Biomes.SNOWY_PLAINS), "a snowy plain");
+        check(helper, SiteRules.Verdict.BIOME, verdict(helper, flat, Biomes.DEEP_OCEAN), "an ocean");
+        check(helper, SiteRules.Verdict.BIOME, verdict(helper, flat, Biomes.RIVER), "a river");
+        check(helper, SiteRules.Verdict.BIOME, verdict(helper, flat, Biomes.BEACH), "a beach");
+        check(helper, SiteRules.Verdict.BIOME, verdict(helper, flat, Biomes.JAGGED_PEAKS), "a peak");
+        check(helper, SiteRules.Verdict.NO_CROPS, verdict(helper, flat, Biomes.MANGROVE_SWAMP), "nothing grows");
+        check(helper, SiteRules.Verdict.WATER, verdict(helper, (x, z) -> 62, Biomes.PLAINS), "a lake");
+        // Height difference between the 9 points, 40 blocks apart: 12 blocks at most.
+        check(helper, SiteRules.Verdict.OK, verdict(helper, (x, z) -> 80 + x * 6 / 40, Biomes.PLAINS), "a gentle slope: 12");
+        check(helper, SiteRules.Verdict.STEEP, verdict(helper, (x, z) -> 80 + x * 7 / 40, Biomes.PLAINS), "a slope: 14");
+        // Water at 1 corner is fine, along a whole side (3 points) it is not; its depth is no slope.
+        check(helper, SiteRules.Verdict.OK, verdict(helper, (x, z) -> x > 0 && z > 0 ? 30 : 65, Biomes.PLAINS), "a pond");
+        check(helper, SiteRules.Verdict.WATER, verdict(helper, (x, z) -> x > 0 ? 30 : 65, Biomes.PLAINS), "a shore");
+        // Outside the world, and too close to another village.
+        SiteRules.Terrain plain = land(helper, flat, (x, z) -> Biomes.PLAINS);
+        check(helper, SiteRules.Verdict.OUTSIDE, SiteRules.check(plain, 30_000, 0, List.of(), 800).verdict(), "outside");
+        List<BlockPos> other = List.of(new BlockPos(0, 200, 0));
+        check(helper, SiteRules.Verdict.TOO_CLOSE, SiteRules.check(plain, 799, 0, other, 800).verdict(), "799 blocks");
+        check(helper, SiteRules.Verdict.OK, SiteRules.check(plain, 800, 0, other, 800).verdict(),
+                "800 blocks, whatever the height");
+        // The spacing follows MineColonies' largest colony radius if it was raised.
+        check(helper, 800, SiteRules.minSpacing(20), "MineColonies default: 20 chunks");
+        check(helper, 1110, SiteRules.minSpacing(30), "30 chunks: 2 x 480 + 150");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void bothRingsArePlaced(GameTestHelper helper) {
+        // Ocean stripes, so that some of the positions are refused.
+        SiteRules.Terrain land = land(helper, (x, z) -> 70,
+                (x, z) -> Math.floorMod(x, 1000) < 300 ? Biomes.OCEAN : Biomes.PLAINS);
+        BlockPos abandoned = new BlockPos(900, 70, 0); // an abandoned colony in the near ring
+        for (long seed = 1; seed <= 10; seed++) {
+            SiteSearch search = search(land, List.of(BlockPos.ZERO, abandoned), seed);
+            check(helper, true, search.finished(), "finished");
+            List<SiteSearch.Site> sites = search.sites();
+            check(helper, search.wanted(), sites.size(), "every village has a site, seed " + seed);
+            long near = sites.stream().filter(site -> site.slot().near()).count();
+            long towns = sites.stream().filter(site -> site.slot().profile().name().equals("grandbourg")).count();
+            check(helper, 3L, near, "near ring");
+            check(helper, true, sites.size() - near >= 4 && sites.size() - near <= 6, "4 to 6 far villages");
+            check(helper, true, towns >= 1 && towns <= 2, "1 or 2 far towns");
+            List<BlockPos> centers = new ArrayList<>(List.of(BlockPos.ZERO, abandoned));
+            for (SiteSearch.Site site : sites) {
+                double distance = Math.sqrt(horizontal(site.center(), BlockPos.ZERO));
+                check(helper, true, site.slot().near() ? distance >= 800 && distance <= 1201
+                        : distance >= 3499 && distance <= 6001, "distance in its ring: " + distance);
+                for (BlockPos other : centers) {
+                    check(helper, true, horizontal(site.center(), other) >= 800L * 800, "800 blocks apart, seed " + seed);
+                }
+                centers.add(site.center());
+            }
+        }
+        // An island in the near ring's place: the near villages go a little further, up to 2000 blocks.
+        SiteSearch island = search(land(helper, (x, z) -> 70,
+                (x, z) -> (long) x * x + (long) z * z < 1300L * 1300 ? Biomes.OCEAN : Biomes.PLAINS), List.of(), 1);
+        check(helper, island.wanted(), island.sites().size(), "villages beyond the water");
+        check(helper, true, island.sites().stream().filter(site -> site.slot().near())
+                .allMatch(site -> horizontal(site.center(), BlockPos.ZERO) <= 2001L * 2001), "still rather near");
+        // Nothing but ocean: the search gives up instead of looping for ever.
+        SiteSearch ocean = search(land(helper, (x, z) -> 40, (x, z) -> Biomes.OCEAN), List.of(), 1);
+        check(helper, true, ocean.finished(), "the search ends");
+        check(helper, 0, ocean.sites().size(), "no site in the ocean");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void theNearRingKeepsSomeWood(GameTestHelper helper) {
+        // Mostly desert, with a band of plains.
+        SiteRules.Terrain land = land(helper, (x, z) -> 70, (x, z) -> Math.abs(x) < 250 ? Biomes.PLAINS : Biomes.DESERT);
+        for (long seed = 1; seed <= 10; seed++) {
+            long wooded = search(land, List.of(BlockPos.ZERO), seed).sites().stream()
+                    .filter(site -> site.slot().near() && SiteRules.hasWood(site.check().biome())).count();
+            check(helper, true, wooded >= 2, "at least 2 near villages with wood, seed " + seed);
+        }
+        // Desert everywhere: the villages are placed all the same.
+        SiteSearch desert = search(land(helper, (x, z) -> 70, (x, z) -> Biomes.DESERT), List.of(BlockPos.ZERO), 1);
+        check(helper, desert.wanted(), desert.sites().size(), "all in the desert if there is nothing else");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void climatesAreRead(GameTestHelper helper) {
+        VirtualClimate arid = VirtualClimate.of(biome(helper, Biomes.DESERT)).orElseThrow();
+        check(helper, "aride", arid.name(), "desert");
+        check(helper, false, arid.hasWood(), "no wood in the desert");
+        check(helper, "aride", VirtualClimate.of(biome(helper, Biomes.WOODED_BADLANDS)).orElseThrow().name(), "badlands");
+        VirtualClimate cold = VirtualClimate.of(biome(helper, Biomes.SNOWY_PLAINS)).orElseThrow();
+        check(helper, "froid", cold.name(), "snow");
+        check(helper, true, cold.hasWood(), "spruce in the cold");
+        check(helper, true, VirtualClimate.of(biome(helper, Biomes.PLAINS)).isEmpty(), "plains: no special climate");
+        VirtualProfile adapted = arid.adapt(VirtualProfile.byName("bourg").orElseThrow());
+        check(helper, 17, adapted.workers(), "same number of workers");
+        check(helper, null, adapted.jobs().get(ResourceLocation.parse("minecolonies:lumberjack")), "no lumberjack");
+        check(helper, 5, adapted.jobs().get(ResourceLocation.parse("minecolonies:quarrier")), "2 + 3 quarriers");
+        Map<ResourceLocation, Long> edge = VirtualVillageRules.naturalResources(arid,
+                List.of(biome(helper, Biomes.PLAINS), biome(helper, Biomes.RIVER)), 144);
+        check(helper, 250L, edge.get(ResourceLocation.parse("minecraft:wheat")), "the wheat of the oasis, not of the plain");
+        check(helper, 144L, edge.get(ResourceLocation.parse("minecraft:salmon")), "but the fish of the river");
+        check(helper, null, VirtualClimate.parse("x|c:is_desert|minecraft:sand=5"), "a part is missing");
+        check(helper, null, VirtualClimate.parse("x||minecraft:sand=5|"), "no biome");
+        check(helper, null, VirtualClimate.parse("x|c:is_desert|minecraft:sand|"), "no abundance");
+        check(helper, null, VirtualClimate.parse("x|c:is_desert|minecraft:sand=-5|"), "negative abundance");
+        helper.succeed();
+    }
+
+    /** Every profile lives on its own food in the desert, in the cold and in a savanna, and only the desert lacks wood. */
+    @GameTest(template = EMPTY)
+    public static void villagesFeedThemselvesInEveryClimate(GameTestHelper helper) {
+        for (ResourceKey<Biome> key : List.of(Biomes.DESERT, Biomes.SNOWY_PLAINS, Biomes.SAVANNA, Biomes.FOREST, Biomes.TAIGA)) {
+            Holder<Biome> biome = biome(helper, key);
+            VirtualClimate climate = VirtualClimate.of(biome).orElse(null);
+            Map<ResourceLocation, Long> resources = VirtualVillageRules.naturalResources(climate,
+                    Collections.nCopies(81, biome), 144);
+            for (VirtualProfile profile : VirtualProfile.all()) {
+                EconomyData data = new EconomyData();
+                VillageEconomy village = data.createVirtualVillage(Level.OVERWORLD);
+                VirtualVillageService.setUp(data, village, climate == null ? profile : climate.adapt(profile),
+                        profile.maxPopulation(), 2, resources);
+                String what = profile.name() + " in " + key.location().getPath();
+                for (int day = 1; day <= 30; day++) {
+                    VirtualVillageService.runDays(village, 1);
+                    CraftingRules.craftDay(data, village, VirtualVillageRules.crafterWorks(village));
+                    ConsumptionRules.consumeDay(village);
+                    check(helper, 100, village.getFoodSupplyPercent(), what + ": food on day " + day);
+                }
+                NeedsRules.Need logs = NeedsRules.needs(data, village).get(1);
+                check(helper, key == Biomes.DESERT, logs.toBuy() > 0, what + ": wood to buy");
+                if (key == Biomes.DESERT) {
+                    check(helper, Specialty.CONSTRUCTION, village.getSpecialty(), what + ": sells its sand and stone");
+                    check(helper, true, amount(village, SAND) > 0 && amount(village, MELON) > 0, what + ": sand and melons");
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void ringsKnowTheirOwn(GameTestHelper helper) {
+        EconomyData data = new EconomyData();
+        VillageEconomy colony = data.createTestVillage(Level.OVERWORLD, "Colonie");
+        List<VillageEconomy> near = List.of(at(data, 1000, 0), at(data, -1000, 0), at(data, 0, 1000));
+        List<VillageEconomy> far = List.of(at(data, 5000, 0), at(data, 0, 5000), at(data, -5000, 0), at(data, 0, -5000));
+        StartingVillages.link(colony, near, far);
+        for (VillageEconomy village : near) {
+            check(helper, true, colony.knows(village.getId()), "the colony knows the near villages");
+            check(helper, 3, village.getRelations().size(), "near villages know the colony and each other");
+        }
+        check(helper, 3, colony.getRelations().size(), "the colony knows no far village");
+        for (VillageEconomy village : far) {
+            check(helper, true, village.getRelations().size() >= 2, "far villages know each other");
+        }
+        check(helper, true, StartingVillages.ownedByPlayer("Alex"), "a player's colony");
+        check(helper, false, StartingVillages.ownedByPlayer("[abandoned]"), "an abandoned colony");
+        helper.succeed();
+    }
+
+    private static VillageEconomy at(EconomyData data, int x, int z) {
+        VillageEconomy village = data.createVirtualVillage(Level.OVERWORLD);
+        village.setCenter(new BlockPos(x, 64, z));
+        return village;
+    }
+
+    private static long horizontal(BlockPos a, BlockPos b) {
+        long dx = a.getX() - b.getX();
+        long dz = a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
+    }
+
+    private static long amount(VillageEconomy village, ResourceLocation resource) {
+        return village.getProductions().stream().filter(production -> production.resource().equals(resource))
+                .mapToLong(Production::amountPerDay).sum();
+    }
+
+    private static void check(GameTestHelper helper, Object expected, Object actual, String what) {
+        if (!Objects.equals(expected, actual)) {
+            helper.fail(what + ": expected " + expected + ", got " + actual);
+        }
+    }
+}

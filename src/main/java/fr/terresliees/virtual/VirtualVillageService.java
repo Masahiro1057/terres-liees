@@ -57,13 +57,21 @@ public final class VirtualVillageService {
      */
     public static VillageEconomy create(ServerLevel level, VirtualProfile profile, int x, int z, String name,
                                         RandomSource random) {
+        return create(level, profile, new BlockPos(x, surfaceY(level, x, z), z), name, random);
+    }
+
+    /** Same, at a site whose ground height is already known (measuring it is slow with Tectonic). */
+    public static VillageEconomy create(ServerLevel level, VirtualProfile profile, BlockPos center, String name,
+                                        RandomSource random) {
+        int x = center.getX();
+        int y = center.getY();
+        int z = center.getZ();
         EconomyData data = EconomyData.get(level.getServer());
         VillageEconomy village = data.createVirtualVillage(level.dimension());
         if (name != null && !name.isBlank()) {
             village.setName(name);
         }
-        int y = surfaceY(level, x, z);
-        village.setCenter(new BlockPos(x, y, z));
+        village.setCenter(center);
         int radius = Config.VIRTUAL_BIOME_SAMPLE_RADIUS.getAsInt();
         int step = Config.VIRTUAL_BIOME_SAMPLE_STEP.getAsInt();
         List<Holder<Biome>> samples = new ArrayList<>();
@@ -72,10 +80,17 @@ public final class VirtualVillageService {
                 samples.add(biomeAt(level, x + dx, y, z + dz));
             }
         }
-        setUp(data, village, profile, profile.drawPopulation(random), profile.drawTradingPostLevel(random),
-                VirtualVillageRules.naturalResources(samples, (long) step * step));
-        TerresLiees.LOGGER.info("Virtual village {} ({}) created at {} {} {}: {} inhabitants, specialty {}",
-                village.getName(), profile.name(), x, y, z, village.getPopulation(), village.getSpecialty());
+        // The climate of the site (arid, cold...) decides the resources and adapts the jobs (step 0a-2).
+        Holder<Biome> biome = biomeAt(level, x, y, z);
+        VirtualClimate climate = VirtualClimate.of(biome).orElse(null);
+        village.setSite(biome.unwrapKey().map(key -> key.location().toString()).orElse(""),
+                climate == null ? "" : climate.name());
+        setUp(data, village, climate == null ? profile : climate.adapt(profile), profile.drawPopulation(random),
+                profile.drawTradingPostLevel(random),
+                VirtualVillageRules.naturalResources(climate, samples, (long) step * step));
+        TerresLiees.LOGGER.info("Virtual village {} ({}) created at {} {} {} in {}: {} inhabitants, specialty {}",
+                village.getName(), profile.name(), x, y, z, village.getSiteBiome(), village.getPopulation(),
+                village.getSpecialty());
         return village;
     }
 

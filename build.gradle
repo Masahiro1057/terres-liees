@@ -128,6 +128,13 @@ dependencies {
     implementation "curse.maven:multi-piston-303278:7097877"       // MultiPiston 1.2.58
     implementation "curse.maven:domum-ornamentum-527361:7762497"   // Domum Ornamentum 1.0.231
 
+    // Tectonic (relief), pour les essais en local seulement : jamais publié, et absent sauf si on le demande avec
+    // -PavecTectonic (exemple : ./gradlew runServer -PavecTectonic), pour ne pas changer le relief des mondes existants.
+    if (project.hasProperty('avecTectonic')) {
+        localRuntime "curse.maven:tectonic-686836:7105223"         // Tectonic 3.0.15
+        localRuntime "curse.maven:lithostitched-936015:7824513"    // Lithostitched 1.6.3 (bibliothèque de Tectonic)
+    }
+
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
