@@ -1029,7 +1029,7 @@ public class Config {
                     "grandbourg|35-50|2-3|5000|minecolonies:farmer*6,minecolonies:lumberjack*4,minecolonies:quarrier*3,"
                             + "minecolonies:fisherman*2,minecolonies:miner*2,minecolonies:sawmill*1,minecolonies:cook*2,"
                             + "minecolonies:blacksmith*1,minecolonies:builder*1,minecolonies:knight*3",
-                    "grandvillage|20-30|1-2|2500|minecolonies:farmer*4,minecolonies:lumberjack*2,minecolonies:quarrier*2,"
+                    "grandvillage|26-35|1-2|2500|minecolonies:farmer*4,minecolonies:lumberjack*2,minecolonies:quarrier*2,"
                             + "minecolonies:fisherman*1,minecolonies:miner*1,minecolonies:cook*1,minecolonies:builder*1,"
                             + "minecolonies:knight*1"),
                     () -> "", obj -> obj instanceof String text && fr.terresliees.virtual.VirtualProfile.parse(text) != null);
@@ -1066,9 +1066,15 @@ public class Config {
                             + "minecraft:cactus=80,minecolonies:chickpea=50,minecolonies:durum=50,minecraft:sand=600,"
                             + "minecraft:sandstone=600,minecraft:cobblestone=300,minecraft:coal_ore=80,minecraft:iron_ore=40,"
                             + "minecraft:copper_ore=40|minecolonies:lumberjack=minecolonies:quarrier",
+                    "taiga|c:is_taiga|minecraft:potato=400,minecraft:beetroot=200,minecraft:spruce_log=1000,"
+                            + "minecraft:cobblestone=400,minecraft:gravel=120,minecraft:coal_ore=80,minecraft:iron_ore=40,"
+                            + "minecraft:copper_ore=40|minecolonies:fisherman=minecolonies:lumberjack",
                     "froid|c:is_snowy|minecraft:potato=400,minecraft:beetroot=200,minecraft:spruce_log=550,"
                             + "minecraft:cobblestone=400,minecraft:gravel=120,minecraft:coal_ore=80,minecraft:iron_ore=40,"
-                            + "minecraft:copper_ore=40|"),
+                            + "minecraft:copper_ore=40|",
+                    "foret|c:is_forest|minecraft:wheat=300,minecraft:carrot=300,minecraft:oak_log=700,minecraft:birch_log=300,"
+                            + "minecraft:cobblestone=400,minecraft:sand=120,minecraft:gravel=120,minecraft:coal_ore=80,"
+                            + "minecraft:iron_ore=40,minecraft:copper_ore=40|minecolonies:fisherman=minecolonies:lumberjack"),
                     () -> "", obj -> obj instanceof String text && fr.terresliees.virtual.VirtualClimate.parse(text) != null);
 
     static {

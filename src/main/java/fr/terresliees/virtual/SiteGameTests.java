@@ -190,6 +190,8 @@ public final class SiteGameTests {
         check(helper, "froid", cold.name(), "snow");
         check(helper, true, cold.hasWood(), "spruce in the cold");
         check(helper, true, VirtualClimate.of(biome(helper, Biomes.PLAINS)).isEmpty(), "plains: no special climate");
+        check(helper, "taiga", VirtualClimate.of(biome(helper, Biomes.SNOWY_TAIGA)).orElseThrow().name(), "snowy taiga: wood first");
+        check(helper, "foret", VirtualClimate.of(biome(helper, Biomes.DARK_FOREST)).orElseThrow().name(), "dark forest");
         VirtualProfile adapted = arid.adapt(VirtualProfile.byName("bourg").orElseThrow());
         check(helper, 17, adapted.workers(), "same number of workers");
         check(helper, null, adapted.jobs().get(ResourceLocation.parse("minecolonies:lumberjack")), "no lumberjack");
@@ -205,10 +207,11 @@ public final class SiteGameTests {
         helper.succeed();
     }
 
-    /** Every profile lives on its own food in the desert, in the cold and in a savanna, and only the desert lacks wood. */
+    /** Every profile lives on its own food in every climate; only the desert lacks wood, and the forests live on it. */
     @GameTest(template = EMPTY)
     public static void villagesFeedThemselvesInEveryClimate(GameTestHelper helper) {
-        for (ResourceKey<Biome> key : List.of(Biomes.DESERT, Biomes.SNOWY_PLAINS, Biomes.SAVANNA, Biomes.FOREST, Biomes.TAIGA)) {
+        for (ResourceKey<Biome> key : List.of(Biomes.DESERT, Biomes.SNOWY_PLAINS, Biomes.SAVANNA, Biomes.PLAINS,
+                Biomes.FOREST, Biomes.DARK_FOREST, Biomes.BIRCH_FOREST, Biomes.TAIGA, Biomes.SNOWY_TAIGA)) {
             Holder<Biome> biome = biome(helper, key);
             VirtualClimate climate = VirtualClimate.of(biome).orElse(null);
             Map<ResourceLocation, Long> resources = VirtualVillageRules.naturalResources(climate,
@@ -227,6 +230,13 @@ public final class SiteGameTests {
                 }
                 NeedsRules.Need logs = NeedsRules.needs(data, village).get(1);
                 check(helper, key == Biomes.DESERT, logs.toBuy() > 0, what + ": wood to buy");
+                if (biome.is(net.neoforged.neoforge.common.Tags.Biomes.IS_FOREST)
+                        || biome.is(net.neoforged.neoforge.common.Tags.Biomes.IS_TAIGA)) {
+                    check(helper, Specialty.WOOD, village.getSpecialty(), what + ": a wood village");
+                }
+                if (key == Biomes.PLAINS || key == Biomes.SAVANNA) {
+                    check(helper, Specialty.FARMING, village.getSpecialty(), what + ": a farming village");
+                }
                 if (key == Biomes.DESERT) {
                     check(helper, Specialty.CONSTRUCTION, village.getSpecialty(), what + ": sells its sand and stone");
                     check(helper, true, amount(village, SAND) > 0 && amount(village, MELON) > 0, what + ": sand and melons");

@@ -8,8 +8,11 @@ import fr.terresliees.economy.VillageId;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import net.minecraft.core.BlockPos;
 
 /**
  * Relations between villages (phase 3, step 6). Two villages know each other when they have a relation; it is one
@@ -164,6 +167,36 @@ public final class RelationRules {
             seller.setTradeRelationGainToday(buyer.getId(), gainedToday + gain);
             buyer.setTradeRelationGainToday(seller.getId(), gainedToday + gain);
         }
+    }
+
+    /**
+     * A new village (with a center) gets to know its nearest neighbours: the relations.knownNeighbors nearest villages
+     * of its dimension within relations.knownNeighborsRadius, MineColonies colonies and virtual villages alike (test
+     * villages have no place in the world). Both sides know each other, with a neutral gauge. Done once per village.
+     *
+     * @param colonyCenters centers of the colonies as MineColonies knows them: some may have no village record yet
+     */
+    public static void discoverNeighbors(EconomyData data, VillageEconomy village, Map<VillageId, BlockPos> colonyCenters) {
+        BlockPos center = village.getCenter();
+        if (center == null) {
+            return;
+        }
+        Map<VillageId, BlockPos> centers = new HashMap<>(colonyCenters);
+        for (VillageEconomy other : data.getAll()) {
+            if (!other.getId().isTest() && other.getCenter() != null) {
+                centers.putIfAbsent(other.getId(), other.getCenter());
+            }
+        }
+        List<Candidate> candidates = new ArrayList<>();
+        centers.forEach((id, position) -> {
+            if (!id.equals(village.getId()) && id.dimension().equals(village.getId().dimension())) {
+                candidates.add(new Candidate(id, (long) center.distSqr(position)));
+            }
+        });
+        for (VillageId neighbor : nearestNeighbors(candidates)) {
+            meet(village, data.getOrCreate(neighbor));
+        }
+        village.markNeighborsDiscovered();
     }
 
     /**

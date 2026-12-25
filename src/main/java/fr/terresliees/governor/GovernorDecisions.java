@@ -107,6 +107,15 @@ public final class GovernorDecisions {
             return new Decision(null, null, null, null);
         }
         VillageEconomy partner = data.get(proposal.responder()).orElse(null);
+        if (partner != null && !partner.decidesAlone() && RightHand.isWaiting(data, partner.getId(), proposal)) {
+            // The player has not answered this offer yet: meanwhile, deal with the other villages (phase 4, step 0a-3).
+            Proposal elsewhere = bestProposal(data, village, false);
+            if (elsewhere == null) {
+                return new Decision(proposal, Answer.PENDING, null, null);
+            }
+            proposal = elsewhere;
+            partner = data.get(proposal.responder()).orElse(null);
+        }
         if (partner != null && !partner.decidesAlone()) {
             PendingProposal offer = RightHand.addOffer(data, proposal);
             String text = describe(data, proposal) + " (" + Answer.PENDING.label() + ")";
@@ -485,8 +494,10 @@ public final class GovernorDecisions {
         if (!relationAllows(responder, other)) {
             return Answer.RELATION;
         }
-        boolean continuous = proposal.kind() != Proposal.Kind.DIRECT;
-        if (continuous && !hasFreeAiPlace(data, responder)) {
+        // Same rule as ContractRules: a one-way contract takes a place at the buyer's only, an exchange at both.
+        boolean takesPlace = proposal.kind() == Proposal.Kind.EXCHANGE
+                || (proposal.kind() == Proposal.Kind.CONTINUOUS && !sells);
+        if (takesPlace && !hasFreeAiPlace(data, responder)) {
             return Answer.NO_PLACE;
         }
         if (sells) {

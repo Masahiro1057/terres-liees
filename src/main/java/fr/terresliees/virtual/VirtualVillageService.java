@@ -12,7 +12,6 @@ import fr.terresliees.economy.EconomyDay;
 import fr.terresliees.economy.SalaryRules;
 import fr.terresliees.economy.SpecialtyRules;
 import fr.terresliees.economy.VillageEconomy;
-import fr.terresliees.economy.VillageId;
 import fr.terresliees.economy.WorkerOutput;
 import fr.terresliees.journal.JournalEntry;
 import fr.terresliees.population.GrowthRules;
@@ -119,33 +118,9 @@ public final class VirtualVillageService {
         village.setProducers(workers.size());
         village.setProductions(VirtualVillageRules.productions(village, workers));
         VirtualVillageRules.fillStartingStocks(village, Config.VIRTUAL_STARTING_STOCK_DAYS.getAsInt());
-        discoverNeighbors(data, village);
+        RelationRules.discoverNeighbors(data, village, java.util.Map.of());
         village.note(JournalEntry.Kind.RANK, "Fondation de " + village.getName() + " (" + village.getPopulation()
                 + " habitants).");
-    }
-
-    /**
-     * The virtual village meets its nearest villages of the same dimension (colonies and virtual villages with a
-     * known center; not test villages), within relations.knownNeighborsRadius.
-     */
-    public static void discoverNeighbors(EconomyData data, VillageEconomy village) {
-        BlockPos center = village.getCenter();
-        if (center == null) {
-            return;
-        }
-        List<RelationRules.Candidate> candidates = new ArrayList<>();
-        for (VillageEconomy other : data.getAll()) {
-            VillageId id = other.getId();
-            if (other == village || id.isTest() || other.getCenter() == null
-                    || !id.dimension().equals(village.getId().dimension())) {
-                continue;
-            }
-            candidates.add(new RelationRules.Candidate(id, (long) center.distSqr(other.getCenter())));
-        }
-        for (VillageId neighbor : RelationRules.nearestNeighbors(candidates)) {
-            data.get(neighbor).ifPresent(other -> RelationRules.meet(village, other));
-        }
-        village.markNeighborsDiscovered();
     }
 
     /**

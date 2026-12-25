@@ -1,5 +1,7 @@
 package fr.terresliees.economy;
 
+import net.minecraft.core.BlockPos;
+import java.util.HashMap;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import fr.terresliees.governor.BuildingInfo;
 import fr.terresliees.governor.AutonomyRules;
@@ -101,7 +103,7 @@ public final class VillageService {
         updateBuildings(colony, economy); // governors' projects (step 9b)
         updateRank(colony, economy); // limits of growth (step 11)
         if (!economy.areNeighborsDiscovered()) {
-            discoverNeighbors(level, colony, economy);
+            discoverNeighbors(level, economy);
         }
         syncAges(colony, economy);
         updateProductions(colony, economy);
@@ -256,23 +258,15 @@ public final class VillageService {
     }
 
     /**
-     * The village gets to know its nearest neighbours (phase 3, step 6): the relations.knownNeighbors nearest
-     * MineColonies colonies of the same dimension within relations.knownNeighborsRadius blocks (between colony
-     * centers). Both sides know each other, with a neutral gauge. Done once per village.
+     * The village gets to know its nearest neighbours, colonies and virtual villages (phase 3, step 6, and phase 4,
+     * step 0a-3): see RelationRules.discoverNeighbors. Done once per village.
      */
-    public static void discoverNeighbors(ServerLevel level, IColony colony, VillageEconomy economy) {
-        EconomyData data = EconomyData.get(level.getServer());
-        List<RelationRules.Candidate> candidates = new ArrayList<>();
-        for (IColony other : IColonyManager.getInstance().getAllColonies()) {
-            if (other.getID() == colony.getID() || !other.getDimension().equals(colony.getDimension())) {
-                continue;
-            }
-            candidates.add(new RelationRules.Candidate(idOf(other), (long) colony.getCenter().distSqr(other.getCenter())));
+    private static void discoverNeighbors(ServerLevel level, VillageEconomy economy) {
+        Map<VillageId, BlockPos> centers = new HashMap<>();
+        for (IColony colony : IColonyManager.getInstance().getAllColonies()) {
+            centers.put(idOf(colony), colony.getCenter());
         }
-        for (VillageId neighbor : RelationRules.nearestNeighbors(candidates)) {
-            RelationRules.meet(economy, data.getOrCreate(neighbor));
-        }
-        economy.markNeighborsDiscovered();
+        RelationRules.discoverNeighbors(EconomyData.get(level.getServer()), economy, centers);
     }
 
     /**

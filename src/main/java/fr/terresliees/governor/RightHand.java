@@ -99,7 +99,8 @@ public final class RightHand {
         return pending;
     }
 
-    private static boolean isWaiting(EconomyData data, VillageId colony, Proposal proposal) {
+    /** True if the same deal already waits for the player of this colony. */
+    static boolean isWaiting(EconomyData data, VillageId colony, Proposal proposal) {
         for (PendingProposal pending : data.getProposals()) {
             if (pending.colony().equals(colony) && pending.proposal().sameDeal(proposal)) {
                 return true;
